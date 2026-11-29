@@ -17,6 +17,9 @@ class ContentRecord(UUIDModel):
     snapshot = models.ForeignKey(
         DatasetSnapshot, on_delete=models.PROTECT, related_name="content_records", null=True, blank=True
     )
+    run = models.ForeignKey(
+        "Run", on_delete=models.PROTECT, related_name="content_records", null=True, blank=True
+    )
     kind = models.CharField(max_length=64)
     schema_version = models.PositiveIntegerField()
     canonical_bytes = models.BinaryField(null=True, blank=True)
@@ -30,6 +33,8 @@ class ContentRecord(UUIDModel):
             models.UniqueConstraint(fields=("project", "id"), name="content_project_identity"),
             models.UniqueConstraint(fields=("project", "dataset", "id"), name="content_project_dataset_identity"),
             models.UniqueConstraint(fields=("project", "dataset", "snapshot", "id"), name="content_owner_identity"),
+            models.UniqueConstraint(fields=("project", "chat", "id"), name="content_chat_identity"),
+            models.UniqueConstraint(fields=("project", "chat", "run", "id"), name="content_run_identity"),
             models.CheckConstraint(condition=Q(lifecycle__in=("live", "erased")), name="content_lifecycle_valid"),
             models.CheckConstraint(condition=Q(schema_version__gte=1), name="content_schema_version_positive"),
             models.CheckConstraint(condition=Q(revision__range=(0, 9_007_199_254_740_991)), name="content_revision_safe"),
@@ -45,6 +50,10 @@ class ContentRecord(UUIDModel):
             models.CheckConstraint(
                 condition=Q(chat__isnull=True) | Q(dataset__isnull=True, snapshot__isnull=True),
                 name="content_chat_owner_exclusive",
+            ),
+            models.CheckConstraint(
+                condition=Q(run__isnull=True) | Q(chat__isnull=False, dataset__isnull=True, snapshot__isnull=True),
+                name="content_run_requires_chat",
             ),
         ]
 

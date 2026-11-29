@@ -127,20 +127,24 @@ class StorageSchemaTests(TransactionTestCase):
 
     def test_scoped_integrity_migration_reverses_and_reapplies(self):
         executor = MigrationExecutor(connection)
-        executor.migrate([("storage", "0001_initial")])
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT count(*) FROM pg_constraint WHERE conname = 'dataset_ready_snapshot_owner_fk'"
-            )
-            self.assertEqual(cursor.fetchone()[0], 0)
+        latest = [node for node in executor.loader.graph.leaf_nodes() if node[0] == "storage"]
+        try:
+            executor.migrate([("storage", "0001_initial")])
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT count(*) FROM pg_constraint WHERE conname = 'dataset_ready_snapshot_owner_fk'"
+                )
+                self.assertEqual(cursor.fetchone()[0], 0)
 
-        executor = MigrationExecutor(connection)
-        executor.migrate([("storage", "0002_scoped_integrity")])
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT count(*) FROM pg_constraint WHERE conname = 'dataset_ready_snapshot_owner_fk'"
-            )
-            self.assertEqual(cursor.fetchone()[0], 1)
+            executor = MigrationExecutor(connection)
+            executor.migrate([("storage", "0002_scoped_integrity")])
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT count(*) FROM pg_constraint WHERE conname = 'dataset_ready_snapshot_owner_fk'"
+                )
+                self.assertEqual(cursor.fetchone()[0], 1)
+        finally:
+            MigrationExecutor(connection).migrate(latest)
 
     def test_cross_project_ownership_is_rejected_across_graph(self):
         first = self.project(b"first")

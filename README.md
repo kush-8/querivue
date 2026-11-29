@@ -62,3 +62,4 @@ The frontend and backend currently run as separate starter apps. Hosted Postgres
 
 - In `frontend/`, run `npm run lint` and `npm run build`.
 - In `backend/`, run `uv run --locked --env-file ../.env python manage.py check`.
+- In `backend/`, run `uv run --locked --env-file ../.env python manage.py test storage --noinput` for the domain schema acceptance checks against a disposable Postgres test database. The local database role must be able to create test databases.
