@@ -100,29 +100,46 @@ def inspect_csv(path: Path, encoding: str = "utf-8", delimiter: str | None = Non
 
     result.delimiter = delimiter
 
-    # Read preview
+    # Read raw lines to detect quoted empty vs unquoted null
     with open(path, "r", encoding=encoding, newline="") as f:
-        reader = csv.reader(f, delimiter=delimiter)
-        rows = list(reader)
+        raw_lines = f.readlines()
 
-    if not rows:
+    if not raw_lines:
         return result
 
-    # Detect header
-    header = rows[0] if rows else []
-    data_rows = rows[1:] if len(rows) > 1 else []
+    # Parse header from first line
+    import csv as csv_module
+    header = next(csv_module.reader([raw_lines[0]], delimiter=delimiter))
+    data_raw_lines = raw_lines[1:] if len(raw_lines) > 1 else []
+    data_rows = [line.rstrip('\n\r').split(delimiter) for line in data_raw_lines]
 
-    # Create column previews
+    # Create column previews with quoted-empty/unquoted-null detection
     columns = []
     for i, label in enumerate(header):
-        col_data = [row[i] if i < len(row) else "" for row in data_rows[:100]]
-        null_count = sum(1 for v in col_data if v == "")
-        has_quoted_empty = any(v == '""' for v in col_data)
-        has_unquoted_empty = any(v == "" for v in col_data)
+        col_data = []
+        has_quoted_empty = False
+        has_unquoted_empty = False
 
-        # Infer type
+        for line in data_raw_lines[:100]:
+            row = next(csv_module.reader([line], delimiter=delimiter))
+            val = row[i] if i < len(row) else ""
+            col_data.append(val)
+            # Check raw line for quoted empty pattern
+            if val == "":
+                # Look at the raw field in the line
+                fields = line.rstrip('\n\r').split(delimiter)
+                if i < len(fields):
+                    raw_field = fields[i]
+                    if raw_field == '""':
+                        has_quoted_empty = True
+                    elif raw_field == "":
+                        has_unquoted_empty = True
+
+        null_count = sum(1 for v in col_data if v == "")
+
+        # Infer type - preserve leading zeros as string
         non_null = [v for v in col_data if v != ""]
-        inferred = infer_type(non_null[:20]) if non_null else "unknown"
+        inferred = infer_type_preserve_leading_zeros(non_null[:20]) if non_null else "unknown"
 
         columns.append(ColumnPreview(
             ordinal=i,
@@ -130,7 +147,7 @@ def inspect_csv(path: Path, encoding: str = "utf-8", delimiter: str | None = Non
             sample_values=col_data[:5],
             inferred_type=inferred,
             null_count=null_count,
-            total_count=len(data_rows),
+            total_count=len(data_raw_lines),
             has_quoted_empty=has_quoted_empty,
             has_unquoted_empty=has_unquoted_empty,
         ))
@@ -152,9 +169,128 @@ def inspect_csv(path: Path, encoding: str = "utf-8", delimiter: str | None = Non
     return result
 
 
+def infer_type_preserve_leading_zeros(samples: list[str]) -> Literal["int64", "uint64", "decimal", "string", "date", "time", "timestamp", "timestamptz", "boolean", "unknown"]:
+    """Infer column type from sample values, preserving leading zeros as string."""
+    if not samples:
+        return "unknown"
+
+    import re
+
+    int_pattern = re.compile(r"^-?\d+$")
+    uint_pattern = re.compile(r"^\d+$")
+    decimal_pattern = re.compile(r"^-?\d+\.\d+$")
+    date_pattern = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+    time_pattern = re.compile(r"^\d{2}:\d{2}:\d{2}$")
+    timestamp_pattern = re.compile(r"^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}")
+    boolean_pattern = re.compile(r"^(true|false)$", re.IGNORECASE)
+
+    for v in samples:
+        if len(v) > 1 and v[0] == "0" and v[1:].isdigit():
+            return "string"
+
+    if all(int_pattern.match(v) for v in samples):
+        if all(int(v) >= 0 for v in samples):
+            return "uint64"
+        return "int64"
+    if all(decimal_pattern.match(v) or int_pattern.match(v) for v in samples):
+        return "decimal"
+    if all(date_pattern.match(v) for v in samples):
+        return "date"
+    if all(time_pattern.match(v) for v in samples):
+        return "time"
+    if all(timestamp_pattern.match(v) for v in samples):
+        return "timestamp"
+    if all(boolean_pattern.match(v) for v in samples):
+        return "boolean"
+
+    return "string"
+
+
 def inspect_tsv(path: Path, encoding: str = "utf-8") -> InspectionResult:
     """Inspect a TSV file."""
-    return inspect_csv(path, encoding=encoding, delimiter="\t")
+    result = InspectionResult(
+        format="tsv",
+        total_byte_size=path.stat().st_size,
+        upload_sha256=compute_sha256(path),
+    )
+
+    # Detect BOM
+    with open(path, "rb") as f:
+        first_bytes = f.read(4)
+        if first_bytes.startswith(b'\xef\xbb\xbf'):
+            result.has_bom = True
+            encoding = "utf-8-sig"
+
+    delimiter = "\t"
+    result.delimiter = delimiter
+
+    # Read raw lines to detect quoted empty vs unquoted null
+    with open(path, "r", encoding=encoding, newline="") as f:
+        raw_lines = f.readlines()
+
+    if not raw_lines:
+        return result
+
+    # Parse header from first line
+    import csv as csv_module
+    header = next(csv_module.reader([raw_lines[0]], delimiter=delimiter))
+    data_raw_lines = raw_lines[1:] if len(raw_lines) > 1 else []
+    data_rows = [line.rstrip('\n\r').split(delimiter) for line in data_raw_lines]
+
+    # Create column previews with quoted-empty/unquoted-null detection
+    columns = []
+    for i, label in enumerate(header):
+        col_data = []
+        has_quoted_empty = False
+        has_unquoted_empty = False
+
+        for line in data_raw_lines[:100]:
+            row = next(csv_module.reader([line], delimiter=delimiter))
+            val = row[i] if i < len(row) else ""
+            col_data.append(val)
+            # Check raw line for quoted empty pattern
+            if val == "":
+                # Look at the raw field in the line
+                fields = line.rstrip('\n\r').split(delimiter)
+                if i < len(fields):
+                    raw_field = fields[i]
+                    if raw_field == '""':
+                        has_quoted_empty = True
+                    elif raw_field == "":
+                        has_unquoted_empty = True
+
+        null_count = sum(1 for v in col_data if v == "")
+
+        # Infer type - preserve leading zeros as string
+        non_null = [v for v in col_data if v != ""]
+        inferred = infer_type_preserve_leading_zeros(non_null[:20]) if non_null else "unknown"
+
+        columns.append(ColumnPreview(
+            ordinal=i,
+            original_label=label if label else None,
+            sample_values=col_data[:5],
+            inferred_type=inferred,
+            null_count=null_count,
+            total_count=len(data_raw_lines),
+            has_quoted_empty=has_quoted_empty,
+            has_unquoted_empty=has_unquoted_empty,
+        ))
+
+    table_preview = TablePreview(
+        source_descriptor=SourceDescriptor(
+            source_id=CanonicalUUID(str(uuid4())),
+            format="tsv",
+            descriptor="data.tsv",
+            has_header=True,
+            header_row=1,
+        ),
+        row_count=len(data_raw_lines),
+        columns=columns,
+        sample_rows=data_rows[:10],
+    )
+
+    result.tables.append(table_preview)
+    return result
 
 
 def infer_type(samples: list[str]) -> Literal["int64", "uint64", "decimal", "string", "date", "time", "timestamp", "timestamptz", "boolean", "unknown"]:

@@ -404,7 +404,6 @@ Exact react-router 7.18.7 and @tanstack/react-query 5.108.4 are installed with n
 
 Phase-end Floorplan rebuild passes: 86 illustrative files, 33 endpoints, six screens, twelve flows, zero unassigned and zero generic design alerts. Nine empirical gates remain unpassed: the original eight retain their 26 November audit scope, and R09 adds frontend F1–F5 as not_run. The disconnected package-manifest card was omitted from the map without changing the real file or inventing an edge. Local preview maintenance ran; opening http://127.0.0.1:4378/ was queued. The separate escalated HTTP reachability probe was not executed because automatic approval review hit its usage limit, not because it determined the action unsafe. No bypass was attempted. New/closed-guide local-link checks and git diff whitespace checks pass; code graph was not refreshed for this documentation/map-only task.
 
-
 ## CI planning closure — 27 November 2026
 
 The user accepted the CI packet by requesting the next step. The stable CI guide retains GitHub Actions with unprivileged PR/main triggers, separate locked Python environments/npm install, existing foundation checks, later real-service/backend/product checks, stable exact-commit aggregate status, explicit readiness promotion and sanitized bounded artifacts. Live/provider/sandbox evaluation is not a PR default or a manual-dispatch bypass. Exact builds, finite limits, executable harnesses, fresh-checkout and hosted baselines and any remote required-status enablement remain gates.

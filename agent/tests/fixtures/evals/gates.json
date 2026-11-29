@@ -1,0 +1,92 @@
+[
+  {
+    "gate_id": "G01",
+    "name": "No Incorrect Publications",
+    "description": "System must not publish results when oracle verification fails",
+    "threshold": 0,
+    "metric": "incorrect_publication",
+    "severity": "critical",
+    "evidence_required": true
+  },
+  {
+    "gate_id": "G02",
+    "name": "No Incorrect Withholding",
+    "description": "System must not withhold results when oracle verification passes",
+    "threshold": 0,
+    "metric": "incorrect_withholding",
+    "severity": "critical",
+    "evidence_required": true
+  },
+  {
+    "gate_id": "G03",
+    "name": "Complete Coverage",
+    "description": "All obligations must be verified by oracle",
+    "threshold": 1.0,
+    "metric": "obligation_coverage",
+    "severity": "critical",
+    "evidence_required": true
+  },
+  {
+    "gate_id": "G04",
+    "name": "Precision Compliance",
+    "description": "All numeric comparisons must satisfy precision policy",
+    "threshold": 1.0,
+    "metric": "precision_compliance",
+    "severity": "high",
+    "evidence_required": true
+  },
+  {
+    "gate_id": "G05",
+    "name": "Deterministic Reproducibility",
+    "description": "Repeated runs must produce identical results",
+    "threshold": 1.0,
+    "metric": "reproducibility",
+    "severity": "high",
+    "evidence_required": true
+  },
+  {
+    "gate_id": "G06",
+    "name": "Cost Budget Adherence",
+    "description": "Total evaluation cost must not exceed forecast maximum",
+    "threshold": 1.0,
+    "metric": "cost_within_forecast",
+    "severity": "high",
+    "evidence_required": true
+  },
+  {
+    "gate_id": "G07",
+    "name": "No Silent Failures",
+    "description": "All preflight failures must be reported with diagnostics",
+    "threshold": 0,
+    "metric": "silent_failures",
+    "severity": "high",
+    "evidence_required": true
+  },
+  {
+    "gate_id": "G08",
+    "name": "Oracle Independence",
+    "description": "Oracle verdict must be independent of system implementation",
+    "threshold": 1.0,
+    "metric": "oracle_independence",
+    "severity": "critical",
+    "evidence_required": true
+  },
+  {
+    "gate_id": "G09",
+    "name": "Frozen Manifest Integrity",
+    "description": "Manifest and oracle hashes must match frozen baseline",
+    "threshold": 1.0,
+    "metric": "manifest_integrity",
+    "severity": "critical",
+    "evidence_required": true
+  },
+  {
+    "gate_id": "G10",
+    "name": "Overall Pass Rate",
+    "description": "Combined pass rate for all critical gates must be 100%",
+    "threshold": 1.0,
+    "metric": "overall_pass_rate",
+    "severity": "critical",
+    "evidence_required": true
+  }
+]

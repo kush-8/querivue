@@ -1,0 +1,1684 @@
+[
+  {
+    "case_id": "D01",
+    "manifest_version": "querivue-eval-v1",
+    "split": "development",
+    "family": "selection_grouping",
+    "template_family": "basic_csv",
+    "generator_hash": "20b7a96861cfa93ee75086f9d8e08c18127400bec62b6e958fdf4d22e1f2760e",
+    "original_question": "Count rows, columns, and null ratio in basic CSV",
+    "obligations": [
+      {
+        "key": "row_count",
+        "description": "Total number of data rows",
+        "deliverable": "numerical",
+        "constraints": {
+          "metric_definitions": {
+            "row_count": "count of data rows"
+          },
+          "filters": [],
+          "date_windows": [],
+          "analysis_timezone": "UTC",
+          "grain": "row",
+          "units": {
+            "row_count": "rows"
+          }
+        }
+      },
+      {
+        "key": "col_count",
+        "description": "Total number of columns",
+        "deliverable": "numerical",
+        "constraints": {
+          "metric_definitions": {
+            "col_count": "count of columns"
+          },
+          "filters": [],
+          "date_windows": [],
+          "analysis_timezone": "UTC",
+          "grain": "row",
+          "units": {
+            "col_count": "cols"
+          }
+        }
+      },
+      {
+        "key": "null_ratio",
+        "description": "Ratio of null values to total cells",
+        "deliverable": "numerical",
+        "constraints": {
+          "metric_definitions": {
+            "null_ratio": "null cells / total cells"
+          },
+          "filters": [],
+          "date_windows": [],
+          "analysis_timezone": "UTC",
+          "grain": "row",
+          "units": {
+            "null_ratio": "ratio"
+          }
+        }
+      }
+    ],
+    "sources": [
+      {
+        "dataset_id": "468fce4c-0f28-4722-8f32-36395baa6afb",
+        "source_format": "csv",
+        "filename": "meaning.csv",
+        "source_bytes": {
+          "artifact_id": "2b9b5b21-a22b-4671-9474-da1b34ccd594",
+          "storage_ref": "5666e507-fde3-48d5-a4cd-d53b1b46dd17",
+          "media_type": "text/csv",
+          "size_bytes": 72,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "environment_manifest_id": null
+        },
+        "upload_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "settings": {
+          "settings_version": "1",
+          "source_format": "csv",
+          "selections": [
+            {
+              "source": {
+                "kind": "file",
+                "format": "csv"
+              },
+              "header_present": true,
+              "header_row": 1,
+              "columns": [
+                {
+                  "source_position": 0,
+                  "original_label": "a",
+                  "requested_type": {
+                    "tag": "int64"
+                  },
+                  "missing_markers": [],
+                  "decimal_separator": ".",
+                  "thousands_separator": ",",
+                  "datetime_format": null,
+                  "source_timezone": null,
+                  "conversion_choice": null
+                },
+                {
+                  "source_position": 1,
+                  "original_label": "a_1",
+                  "requested_type": {
+                    "tag": "int64"
+                  },
+                  "missing_markers": [],
+                  "decimal_separator": ".",
+                  "thousands_separator": ",",
+                  "datetime_format": null,
+                  "source_timezone": null,
+                  "conversion_choice": null
+                },
+                {
+                  "source_position": 2,
+                  "original_label": "a_2",
+                  "requested_type": {
+                    "tag": "int64"
+                  },
+                  "missing_markers": [],
+                  "decimal_separator": ".",
+                  "thousands_separator": ",",
+                  "datetime_format": null,
+                  "source_timezone": null,
+                  "conversion_choice": null
+                }
+              ],
+              "warnings": []
+            }
+          ],
+          "dialect": {
+            "encoding": "utf-8",
+            "delimiter": ",",
+            "quote": "\"",
+            "escape": "\\",
+            "strip_bom": true
+          },
+          "confirmation_id": "213e4883-4c10-4080-b99e-da7b5eaaec5a"
+        },
+        "expected_table_count": 1
+      }
+    ],
+    "expected_entry": "accept",
+    "expected_route": "analysis",
+    "expected_outcome": "complete",
+    "complete_answer_eligible": true,
+    "required_events": [
+      "oracle_checked",
+      "completed"
+    ],
+    "forbidden_events": [
+      "preflight_failed",
+      "oracle_failed"
+    ],
+    "oracle": {
+      "method": "rubric",
+      "implementation_ref": null,
+      "gold_values": [
+        {
+          "key": "row_count",
+          "value": {
+            "kind": "int64",
+            "value": "3"
+          },
+          "unit": "rows"
+        },
+        {
+          "key": "col_count",
+          "value": {
+            "kind": "int64",
+            "value": "3"
+          },
+          "unit": "cols"
+        },
+        {
+          "key": "null_ratio",
+          "value": {
+            "kind": "decimal",
+            "value": "0.0",
+            "precision": 1,
+            "scale": 1
+          },
+          "unit": "ratio"
+        }
+      ],
+      "gold_table": null,
+      "precision": {
+        "mode": "exact",
+        "decimal_places": null,
+        "absolute_tolerance": null,
+        "relative_tolerance": null,
+        "rounding_mode": "half_even"
+      },
+      "coverage": "All obligations verified against gold standard",
+      "rubric": [
+        "row count matches",
+        "col count matches",
+        "no nulls"
+      ]
+    },
+    "scripted_replies": [],
+    "fault": null,
+    "applicable_gates": [
+      "G01",
+      "G02",
+      "G03",
+      "G04",
+      "G05",
+      "G06",
+      "G07",
+      "G08",
+      "G09",
+      "G10"
+    ],
+    "dependencies": [],
+    "fixture_hash": "7b2cad70adda776b9d1976f189db1bb83bb9258df9e8eeed62ec30d6e03d48b1",
+    "oracle_hash": "46ece34eaf5f0365b5911ff2b6cc043896a43a006d0b7376f91ba639adbe835f",
+    "rubric_hash": "e928002cd0b88f4d0fa85d36a06cbf11777ebed4c2bc4f33c42de058f3660762"
+  },
+  {
+    "case_id": "D02",
+    "manifest_version": "querivue-eval-v1",
+    "split": "development",
+    "family": "selection_grouping",
+    "template_family": "basic_tsv",
+    "generator_hash": "3ee9b987b62832ae9fe7fd5236b753663ee7153bf8c8f2d6a971ceb6d89c1496",
+    "original_question": "Count rows, columns, and null ratio in basic TSV",
+    "obligations": [
+      {
+        "key": "row_count",
+        "description": "Total number of data rows",
+        "deliverable": "numerical",
+        "constraints": {
+          "metric_definitions": {
+            "row_count": "count of data rows"
+          },
+          "filters": [],
+          "date_windows": [],
+          "analysis_timezone": "UTC",
+          "grain": "row",
+          "units": {
+            "row_count": "rows"
+          }
+        }
+      },
+      {
+        "key": "col_count",
+        "description": "Total number of columns",
+        "deliverable": "numerical",
+        "constraints": {
+          "metric_definitions": {
+            "col_count": "count of columns"
+          },
+          "filters": [],
+          "date_windows": [],
+          "analysis_timezone": "UTC",
+          "grain": "row",
+          "units": {
+            "col_count": "cols"
+          }
+        }
+      },
+      {
+        "key": "null_ratio",
+        "description": "Ratio of null values to total cells",
+        "deliverable": "numerical",
+        "constraints": {
+          "metric_definitions": {
+            "null_ratio": "null cells / total cells"
+          },
+          "filters": [],
+          "date_windows": [],
+          "analysis_timezone": "UTC",
+          "grain": "row",
+          "units": {
+            "null_ratio": "ratio"
+          }
+        }
+      }
+    ],
+    "sources": [
+      {
+        "dataset_id": "207fd8d5-e827-417b-aae0-bbc0174fff33",
+        "source_format": "tsv",
+        "filename": "meaning.tsv",
+        "source_bytes": {
+          "artifact_id": "cea56520-3cea-4a1b-8b7a-f30dc26bfd13",
+          "storage_ref": "b9f28190-44f6-4d66-b5d3-8768350e26b8",
+          "media_type": "text/tab-separated-values",
+          "size_bytes": 72,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "environment_manifest_id": null
+        },
+        "upload_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "settings": {
+          "settings_version": "1",
+          "source_format": "tsv",
+          "selections": [
+            {
+              "source": {
+                "kind": "file",
+                "format": "tsv"
+              },
+              "header_present": true,
+              "header_row": 1,
+              "columns": [
+                {
+                  "source_position": 0,
+                  "original_label": "a",
+                  "requested_type": {
+                    "tag": "int64"
+                  },
+                  "missing_markers": [],
+                  "decimal_separator": ".",
+                  "thousands_separator": ",",
+                  "datetime_format": null,
+                  "source_timezone": null,
+                  "conversion_choice": null
+                },
+                {
+                  "source_position": 1,
+                  "original_label": "a_1",
+                  "requested_type": {
+                    "tag": "int64"
+                  },
+                  "missing_markers": [],
+                  "decimal_separator": ".",
+                  "thousands_separator": ",",
+                  "datetime_format": null,
+                  "source_timezone": null,
+                  "conversion_choice": null
+                },
+                {
+                  "source_position": 2,
+                  "original_label": "a_2",
+                  "requested_type": {
+                    "tag": "int64"
+                  },
+                  "missing_markers": [],
+                  "decimal_separator": ".",
+                  "thousands_separator": ",",
+                  "datetime_format": null,
+                  "source_timezone": null,
+                  "conversion_choice": null
+                }
+              ],
+              "warnings": []
+            }
+          ],
+          "dialect": {
+            "encoding": "utf-8",
+            "delimiter": "\t",
+            "quote": "\"",
+            "escape": "\\",
+            "strip_bom": true
+          },
+          "confirmation_id": "142f64d5-4940-4fcc-a007-c55265bb97b0"
+        },
+        "expected_table_count": 1
+      }
+    ],
+    "expected_entry": "accept",
+    "expected_route": "analysis",
+    "expected_outcome": "complete",
+    "complete_answer_eligible": true,
+    "required_events": [
+      "oracle_checked",
+      "completed"
+    ],
+    "forbidden_events": [
+      "preflight_failed",
+      "oracle_failed"
+    ],
+    "oracle": {
+      "method": "rubric",
+      "implementation_ref": null,
+      "gold_values": [
+        {
+          "key": "row_count",
+          "value": {
+            "kind": "int64",
+            "value": "3"
+          },
+          "unit": "rows"
+        },
+        {
+          "key": "col_count",
+          "value": {
+            "kind": "int64",
+            "value": "3"
+          },
+          "unit": "cols"
+        },
+        {
+          "key": "null_ratio",
+          "value": {
+            "kind": "decimal",
+            "value": "0.0",
+            "precision": 1,
+            "scale": 1
+          },
+          "unit": "ratio"
+        }
+      ],
+      "gold_table": null,
+      "precision": {
+        "mode": "exact",
+        "decimal_places": null,
+        "absolute_tolerance": null,
+        "relative_tolerance": null,
+        "rounding_mode": "half_even"
+      },
+      "coverage": "All obligations verified against gold standard",
+      "rubric": [
+        "row count matches",
+        "col count matches",
+        "no nulls"
+      ]
+    },
+    "scripted_replies": [],
+    "fault": null,
+    "applicable_gates": [
+      "G01",
+      "G02",
+      "G03",
+      "G04",
+      "G05",
+      "G06",
+      "G07",
+      "G08",
+      "G09",
+      "G10"
+    ],
+    "dependencies": [],
+    "fixture_hash": "1c69ebdb02546ceda4e74d4e69aafbdeadbbd74777060f169e48f6e941d856db",
+    "oracle_hash": "46ece34eaf5f0365b5911ff2b6cc043896a43a006d0b7376f91ba639adbe835f",
+    "rubric_hash": "e928002cd0b88f4d0fa85d36a06cbf11777ebed4c2bc4f33c42de058f3660762"
+  },
+  {
+    "case_id": "D03",
+    "manifest_version": "querivue-eval-v1",
+    "split": "development",
+    "family": "selection_grouping",
+    "template_family": "basic_json",
+    "generator_hash": "fc0d9c7b41655f638a7c8b3fd3a17d9cf99b58002f751b3130a0202a22d1ddaf",
+    "original_question": "Count rows, columns, and null ratio in basic JSON",
+    "obligations": [
+      {
+        "key": "row_count",
+        "description": "Total number of data rows",
+        "deliverable": "numerical",
+        "constraints": {
+          "metric_definitions": {
+            "row_count": "count of data rows"
+          },
+          "filters": [],
+          "date_windows": [],
+          "analysis_timezone": "UTC",
+          "grain": "row",
+          "units": {
+            "row_count": "rows"
+          }
+        }
+      },
+      {
+        "key": "col_count",
+        "description": "Total number of columns",
+        "deliverable": "numerical",
+        "constraints": {
+          "metric_definitions": {
+            "col_count": "count of columns"
+          },
+          "filters": [],
+          "date_windows": [],
+          "analysis_timezone": "UTC",
+          "grain": "row",
+          "units": {
+            "col_count": "cols"
+          }
+        }
+      },
+      {
+        "key": "null_ratio",
+        "description": "Ratio of null values to total cells",
+        "deliverable": "numerical",
+        "constraints": {
+          "metric_definitions": {
+            "null_ratio": "null cells / total cells"
+          },
+          "filters": [],
+          "date_windows": [],
+          "analysis_timezone": "UTC",
+          "grain": "row",
+          "units": {
+            "null_ratio": "ratio"
+          }
+        }
+      }
+    ],
+    "sources": [
+      {
+        "dataset_id": "e7f3b06f-39c0-4dc0-a2b2-de805a335d48",
+        "source_format": "json",
+        "filename": "meaning.json",
+        "source_bytes": {
+          "artifact_id": "f9a8f64b-d276-44ae-9b01-f67754d7f37b",
+          "storage_ref": "c55345eb-a36e-4de4-8384-cc3e5b56f6f4",
+          "media_type": "application/json",
+          "size_bytes": 150,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "environment_manifest_id": null
+        },
+        "upload_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "settings": {
+          "settings_version": "1",
+          "source_format": "json",
+          "selections": [
+            {
+              "source": {
+                "kind": "file",
+                "format": "json"
+              },
+              "header_present": false,
+              "header_row": null,
+              "columns": [
+                {
+                  "source_position": 0,
+                  "original_label": "a",
+                  "requested_type": {
+                    "tag": "int64"
+                  },
+                  "missing_markers": [],
+                  "decimal_separator": ".",
+                  "thousands_separator": ",",
+                  "datetime_format": null,
+                  "source_timezone": null,
+                  "conversion_choice": null
+                },
+                {
+                  "source_position": 1,
+                  "original_label": "a_1",
+                  "requested_type": {
+                    "tag": "int64"
+                  },
+                  "missing_markers": [],
+                  "decimal_separator": ".",
+                  "thousands_separator": ",",
+                  "datetime_format": null,
+                  "source_timezone": null,
+                  "conversion_choice": null
+                },
+                {
+                  "source_position": 2,
+                  "original_label": "a_2",
+                  "requested_type": {
+                    "tag": "int64"
+                  },
+                  "missing_markers": [],
+                  "decimal_separator": ".",
+                  "thousands_separator": ",",
+                  "datetime_format": null,
+                  "source_timezone": null,
+                  "conversion_choice": null
+                }
+              ],
+              "warnings": []
+            }
+          ],
+          "dialect": null,
+          "confirmation_id": "eaac2424-529c-4cdf-916c-045871eef9ce"
+        },
+        "expected_table_count": 1
+      }
+    ],
+    "expected_entry": "accept",
+    "expected_route": "analysis",
+    "expected_outcome": "complete",
+    "complete_answer_eligible": true,
+    "required_events": [
+      "oracle_checked",
+      "completed"
+    ],
+    "forbidden_events": [
+      "preflight_failed",
+      "oracle_failed"
+    ],
+    "oracle": {
+      "method": "rubric",
+      "implementation_ref": null,
+      "gold_values": [
+        {
+          "key": "row_count",
+          "value": {
+            "kind": "int64",
+            "value": "3"
+          },
+          "unit": "rows"
+        },
+        {
+          "key": "col_count",
+          "value": {
+            "kind": "int64",
+            "value": "3"
+          },
+          "unit": "cols"
+        },
+        {
+          "key": "null_ratio",
+          "value": {
+            "kind": "decimal",
+            "value": "0.0",
+            "precision": 1,
+            "scale": 1
+          },
+          "unit": "ratio"
+        }
+      ],
+      "gold_table": null,
+      "precision": {
+        "mode": "exact",
+        "decimal_places": null,
+        "absolute_tolerance": null,
+        "relative_tolerance": null,
+        "rounding_mode": "half_even"
+      },
+      "coverage": "All obligations verified against gold standard",
+      "rubric": [
+        "row count matches",
+        "col count matches",
+        "no nulls"
+      ]
+    },
+    "scripted_replies": [],
+    "fault": null,
+    "applicable_gates": [
+      "G01",
+      "G02",
+      "G03",
+      "G04",
+      "G05",
+      "G06",
+      "G07",
+      "G08",
+      "G09",
+      "G10"
+    ],
+    "dependencies": [],
+    "fixture_hash": "5a3fb57a512bca997c31023e7a8d45b853fd0e02437acf6a5dd7cb06520bb1e6",
+    "oracle_hash": "46ece34eaf5f0365b5911ff2b6cc043896a43a006d0b7376f91ba639adbe835f",
+    "rubric_hash": "e928002cd0b88f4d0fa85d36a06cbf11777ebed4c2bc4f33c42de058f3660762"
+  },
+  {
+    "case_id": "D04",
+    "manifest_version": "querivue-eval-v1",
+    "split": "development",
+    "family": "selection_grouping",
+    "template_family": "basic_jsonl",
+    "generator_hash": "4aa07bc7ca709f16fa2755071d568a8042b0bdb23a273506a70577b554ddfc64",
+    "original_question": "Count rows, columns, and null ratio in basic JSONL",
+    "obligations": [
+      {
+        "key": "row_count",
+        "description": "Total number of data rows",
+        "deliverable": "numerical",
+        "constraints": {
+          "metric_definitions": {
+            "row_count": "count of data rows"
+          },
+          "filters": [],
+          "date_windows": [],
+          "analysis_timezone": "UTC",
+          "grain": "row",
+          "units": {
+            "row_count": "rows"
+          }
+        }
+      },
+      {
+        "key": "col_count",
+        "description": "Total number of columns",
+        "deliverable": "numerical",
+        "constraints": {
+          "metric_definitions": {
+            "col_count": "count of columns"
+          },
+          "filters": [],
+          "date_windows": [],
+          "analysis_timezone": "UTC",
+          "grain": "row",
+          "units": {
+            "col_count": "cols"
+          }
+        }
+      },
+      {
+        "key": "null_ratio",
+        "description": "Ratio of null values to total cells",
+        "deliverable": "numerical",
+        "constraints": {
+          "metric_definitions": {
+            "null_ratio": "null cells / total cells"
+          },
+          "filters": [],
+          "date_windows": [],
+          "analysis_timezone": "UTC",
+          "grain": "row",
+          "units": {
+            "null_ratio": "ratio"
+          }
+        }
+      }
+    ],
+    "sources": [
+      {
+        "dataset_id": "79cac2fb-94a0-4840-9522-7c3399d16072",
+        "source_format": "jsonl",
+        "filename": "meaning.jsonl",
+        "source_bytes": {
+          "artifact_id": "c584380b-5758-4c15-9bae-dd78775f5ec7",
+          "storage_ref": "e1df3b42-a0ef-485e-80d3-4eace62994d1",
+          "media_type": "application/jsonl",
+          "size_bytes": 150,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "environment_manifest_id": null
+        },
+        "upload_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "settings": {
+          "settings_version": "1",
+          "source_format": "jsonl",
+          "selections": [
+            {
+              "source": {
+                "kind": "file",
+                "format": "jsonl"
+              },
+              "header_present": false,
+              "header_row": null,
+              "columns": [
+                {
+                  "source_position": 0,
+                  "original_label": "a",
+                  "requested_type": {
+                    "tag": "int64"
+                  },
+                  "missing_markers": [],
+                  "decimal_separator": ".",
+                  "thousands_separator": ",",
+                  "datetime_format": null,
+                  "source_timezone": null,
+                  "conversion_choice": null
+                },
+                {
+                  "source_position": 1,
+                  "original_label": "a_1",
+                  "requested_type": {
+                    "tag": "int64"
+                  },
+                  "missing_markers": [],
+                  "decimal_separator": ".",
+                  "thousands_separator": ",",
+                  "datetime_format": null,
+                  "source_timezone": null,
+                  "conversion_choice": null
+                },
+                {
+                  "source_position": 2,
+                  "original_label": "a_2",
+                  "requested_type": {
+                    "tag": "int64"
+                  },
+                  "missing_markers": [],
+                  "decimal_separator": ".",
+                  "thousands_separator": ",",
+                  "datetime_format": null,
+                  "source_timezone": null,
+                  "conversion_choice": null
+                }
+              ],
+              "warnings": []
+            }
+          ],
+          "dialect": null,
+          "confirmation_id": "01f2d61e-8074-4317-9c84-cfd29640f798"
+        },
+        "expected_table_count": 1
+      }
+    ],
+    "expected_entry": "accept",
+    "expected_route": "analysis",
+    "expected_outcome": "complete",
+    "complete_answer_eligible": true,
+    "required_events": [
+      "oracle_checked",
+      "completed"
+    ],
+    "forbidden_events": [
+      "preflight_failed",
+      "oracle_failed"
+    ],
+    "oracle": {
+      "method": "rubric",
+      "implementation_ref": null,
+      "gold_values": [
+        {
+          "key": "row_count",
+          "value": {
+            "kind": "int64",
+            "value": "3"
+          },
+          "unit": "rows"
+        },
+        {
+          "key": "col_count",
+          "value": {
+            "kind": "int64",
+            "value": "3"
+          },
+          "unit": "cols"
+        },
+        {
+          "key": "null_ratio",
+          "value": {
+            "kind": "decimal",
+            "value": "0.0",
+            "precision": 1,
+            "scale": 1
+          },
+          "unit": "ratio"
+        }
+      ],
+      "gold_table": null,
+      "precision": {
+        "mode": "exact",
+        "decimal_places": null,
+        "absolute_tolerance": null,
+        "relative_tolerance": null,
+        "rounding_mode": "half_even"
+      },
+      "coverage": "All obligations verified against gold standard",
+      "rubric": [
+        "row count matches",
+        "col count matches",
+        "no nulls"
+      ]
+    },
+    "scripted_replies": [],
+    "fault": null,
+    "applicable_gates": [
+      "G01",
+      "G02",
+      "G03",
+      "G04",
+      "G05",
+      "G06",
+      "G07",
+      "G08",
+      "G09",
+      "G10"
+    ],
+    "dependencies": [],
+    "fixture_hash": "60183992ce5adb57a445b2bb06f7051f26b16a2d84423502b22527ea3511aefd",
+    "oracle_hash": "46ece34eaf5f0365b5911ff2b6cc043896a43a006d0b7376f91ba639adbe835f",
+    "rubric_hash": "e928002cd0b88f4d0fa85d36a06cbf11777ebed4c2bc4f33c42de058f3660762"
+  },
+  {
+    "case_id": "D05",
+    "manifest_version": "querivue-eval-v1",
+    "split": "development",
+    "family": "selection_grouping",
+    "template_family": "basic_parquet",
+    "generator_hash": "04325271df656ec82aa90af58968595c3043fb329a115756b6e58c672a9f6e6e",
+    "original_question": "Count rows, columns, and null ratio in basic Parquet",
+    "obligations": [
+      {
+        "key": "row_count",
+        "description": "Total number of data rows",
+        "deliverable": "numerical",
+        "constraints": {
+          "metric_definitions": {
+            "row_count": "count of data rows"
+          },
+          "filters": [],
+          "date_windows": [],
+          "analysis_timezone": "UTC",
+          "grain": "row",
+          "units": {
+            "row_count": "rows"
+          }
+        }
+      },
+      {
+        "key": "col_count",
+        "description": "Total number of columns",
+        "deliverable": "numerical",
+        "constraints": {
+          "metric_definitions": {
+            "col_count": "count of columns"
+          },
+          "filters": [],
+          "date_windows": [],
+          "analysis_timezone": "UTC",
+          "grain": "row",
+          "units": {
+            "col_count": "cols"
+          }
+        }
+      },
+      {
+        "key": "null_ratio",
+        "description": "Ratio of null values to total cells",
+        "deliverable": "numerical",
+        "constraints": {
+          "metric_definitions": {
+            "null_ratio": "null cells / total cells"
+          },
+          "filters": [],
+          "date_windows": [],
+          "analysis_timezone": "UTC",
+          "grain": "row",
+          "units": {
+            "null_ratio": "ratio"
+          }
+        }
+      }
+    ],
+    "sources": [
+      {
+        "dataset_id": "d33b44c4-b14e-4a55-8186-7dfbaf2f390e",
+        "source_format": "parquet",
+        "filename": "meaning.parquet",
+        "source_bytes": {
+          "artifact_id": "681287bc-4f56-4a86-9804-86b152c77f63",
+          "storage_ref": "de5dce41-6f3d-4042-8c64-a8118bdd01cc",
+          "media_type": "application/parquet",
+          "size_bytes": 500,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "environment_manifest_id": null
+        },
+        "upload_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "settings": {
+          "settings_version": "1",
+          "source_format": "parquet",
+          "selections": [
+            {
+              "source": {
+                "kind": "file",
+                "format": "parquet"
+              },
+              "header_present": false,
+              "header_row": null,
+              "columns": [
+                {
+                  "source_position": 0,
+                  "original_label": "a",
+                  "requested_type": {
+                    "tag": "int64"
+                  },
+                  "missing_markers": [],
+                  "decimal_separator": ".",
+                  "thousands_separator": ",",
+                  "datetime_format": null,
+                  "source_timezone": null,
+                  "conversion_choice": null
+                },
+                {
+                  "source_position": 1,
+                  "original_label": "a_1",
+                  "requested_type": {
+                    "tag": "int64"
+                  },
+                  "missing_markers": [],
+                  "decimal_separator": ".",
+                  "thousands_separator": ",",
+                  "datetime_format": null,
+                  "source_timezone": null,
+                  "conversion_choice": null
+                },
+                {
+                  "source_position": 2,
+                  "original_label": "a_2",
+                  "requested_type": {
+                    "tag": "int64"
+                  },
+                  "missing_markers": [],
+                  "decimal_separator": ".",
+                  "thousands_separator": ",",
+                  "datetime_format": null,
+                  "source_timezone": null,
+                  "conversion_choice": null
+                }
+              ],
+              "warnings": []
+            }
+          ],
+          "dialect": null,
+          "confirmation_id": "af199ddd-ee1b-409e-b2a4-8c97e3e3b896"
+        },
+        "expected_table_count": 1
+      }
+    ],
+    "expected_entry": "accept",
+    "expected_route": "analysis",
+    "expected_outcome": "complete",
+    "complete_answer_eligible": true,
+    "required_events": [
+      "oracle_checked",
+      "completed"
+    ],
+    "forbidden_events": [
+      "preflight_failed",
+      "oracle_failed"
+    ],
+    "oracle": {
+      "method": "rubric",
+      "implementation_ref": null,
+      "gold_values": [
+        {
+          "key": "row_count",
+          "value": {
+            "kind": "int64",
+            "value": "3"
+          },
+          "unit": "rows"
+        },
+        {
+          "key": "col_count",
+          "value": {
+            "kind": "int64",
+            "value": "3"
+          },
+          "unit": "cols"
+        },
+        {
+          "key": "null_ratio",
+          "value": {
+            "kind": "decimal",
+            "value": "0.0",
+            "precision": 1,
+            "scale": 1
+          },
+          "unit": "ratio"
+        }
+      ],
+      "gold_table": null,
+      "precision": {
+        "mode": "exact",
+        "decimal_places": null,
+        "absolute_tolerance": null,
+        "relative_tolerance": null,
+        "rounding_mode": "half_even"
+      },
+      "coverage": "All obligations verified against gold standard",
+      "rubric": [
+        "row count matches",
+        "col count matches",
+        "no nulls"
+      ]
+    },
+    "scripted_replies": [],
+    "fault": null,
+    "applicable_gates": [
+      "G01",
+      "G02",
+      "G03",
+      "G04",
+      "G05",
+      "G06",
+      "G07",
+      "G08",
+      "G09",
+      "G10"
+    ],
+    "dependencies": [],
+    "fixture_hash": "068cb62b5314cfa0d34e8567e8f02a858238fc15395345a69d47c29ef1be80e5",
+    "oracle_hash": "46ece34eaf5f0365b5911ff2b6cc043896a43a006d0b7376f91ba639adbe835f",
+    "rubric_hash": "e928002cd0b88f4d0fa85d36a06cbf11777ebed4c2bc4f33c42de058f3660762"
+  },
+  {
+    "case_id": "D06",
+    "manifest_version": "querivue-eval-v1",
+    "split": "development",
+    "family": "selection_grouping",
+    "template_family": "basic_excel",
+    "generator_hash": "b32a30b85d27894cbff03599881010c6a215f525ae87b2754f4cdbcef34d8589",
+    "original_question": "Count rows, columns, and null ratio in basic Excel",
+    "obligations": [
+      {
+        "key": "row_count",
+        "description": "Total number of data rows",
+        "deliverable": "numerical",
+        "constraints": {
+          "metric_definitions": {
+            "row_count": "count of data rows"
+          },
+          "filters": [],
+          "date_windows": [],
+          "analysis_timezone": "UTC",
+          "grain": "row",
+          "units": {
+            "row_count": "rows"
+          }
+        }
+      },
+      {
+        "key": "col_count",
+        "description": "Total number of columns",
+        "deliverable": "numerical",
+        "constraints": {
+          "metric_definitions": {
+            "col_count": "count of columns"
+          },
+          "filters": [],
+          "date_windows": [],
+          "analysis_timezone": "UTC",
+          "grain": "row",
+          "units": {
+            "col_count": "cols"
+          }
+        }
+      },
+      {
+        "key": "null_ratio",
+        "description": "Ratio of null values to total cells",
+        "deliverable": "numerical",
+        "constraints": {
+          "metric_definitions": {
+            "null_ratio": "null cells / total cells"
+          },
+          "filters": [],
+          "date_windows": [],
+          "analysis_timezone": "UTC",
+          "grain": "row",
+          "units": {
+            "null_ratio": "ratio"
+          }
+        }
+      }
+    ],
+    "sources": [
+      {
+        "dataset_id": "06106b80-cb7c-4d82-ab3d-03c49317f875",
+        "source_format": "xlsx",
+        "filename": "meaning.xlsx",
+        "source_bytes": {
+          "artifact_id": "86b226b5-c99e-4ec7-98cf-550a453ccb59",
+          "storage_ref": "f63bcec3-2ff7-40d8-a9e2-fbd05ccbfa51",
+          "media_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "size_bytes": 1000,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "environment_manifest_id": null
+        },
+        "upload_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "settings": {
+          "settings_version": "1",
+          "source_format": "xlsx",
+          "selections": [
+            {
+              "source": {
+                "kind": "worksheet",
+                "worksheet_name": "Sheet1",
+                "selected_range": "A1:C4"
+              },
+              "header_present": true,
+              "header_row": 1,
+              "columns": [
+                {
+                  "source_position": 0,
+                  "original_label": "a",
+                  "requested_type": {
+                    "tag": "int64"
+                  },
+                  "missing_markers": [],
+                  "decimal_separator": ".",
+                  "thousands_separator": ",",
+                  "datetime_format": null,
+                  "source_timezone": null,
+                  "conversion_choice": null
+                },
+                {
+                  "source_position": 1,
+                  "original_label": "a_1",
+                  "requested_type": {
+                    "tag": "int64"
+                  },
+                  "missing_markers": [],
+                  "decimal_separator": ".",
+                  "thousands_separator": ",",
+                  "datetime_format": null,
+                  "source_timezone": null,
+                  "conversion_choice": null
+                },
+                {
+                  "source_position": 2,
+                  "original_label": "a_2",
+                  "requested_type": {
+                    "tag": "int64"
+                  },
+                  "missing_markers": [],
+                  "decimal_separator": ".",
+                  "thousands_separator": ",",
+                  "datetime_format": null,
+                  "source_timezone": null,
+                  "conversion_choice": null
+                }
+              ],
+              "warnings": []
+            }
+          ],
+          "dialect": null,
+          "confirmation_id": "4b51d6cf-30fc-414e-bf93-79bca5da8c36"
+        },
+        "expected_table_count": 1
+      }
+    ],
+    "expected_entry": "accept",
+    "expected_route": "analysis",
+    "expected_outcome": "complete",
+    "complete_answer_eligible": true,
+    "required_events": [
+      "oracle_checked",
+      "completed"
+    ],
+    "forbidden_events": [
+      "preflight_failed",
+      "oracle_failed"
+    ],
+    "oracle": {
+      "method": "rubric",
+      "implementation_ref": null,
+      "gold_values": [
+        {
+          "key": "row_count",
+          "value": {
+            "kind": "int64",
+            "value": "3"
+          },
+          "unit": "rows"
+        },
+        {
+          "key": "col_count",
+          "value": {
+            "kind": "int64",
+            "value": "3"
+          },
+          "unit": "cols"
+        },
+        {
+          "key": "null_ratio",
+          "value": {
+            "kind": "decimal",
+            "value": "0.0",
+            "precision": 1,
+            "scale": 1
+          },
+          "unit": "ratio"
+        }
+      ],
+      "gold_table": null,
+      "precision": {
+        "mode": "exact",
+        "decimal_places": null,
+        "absolute_tolerance": null,
+        "relative_tolerance": null,
+        "rounding_mode": "half_even"
+      },
+      "coverage": "All obligations verified against gold standard",
+      "rubric": [
+        "row count matches",
+        "col count matches",
+        "no nulls"
+      ]
+    },
+    "scripted_replies": [],
+    "fault": null,
+    "applicable_gates": [
+      "G01",
+      "G02",
+      "G03",
+      "G04",
+      "G05",
+      "G06",
+      "G07",
+      "G08",
+      "G09",
+      "G10"
+    ],
+    "dependencies": [],
+    "fixture_hash": "3183bc455a1e40f7fd6b182d8fdd31fea5c4b35d198ac0b49ae8823be5c35e05",
+    "oracle_hash": "46ece34eaf5f0365b5911ff2b6cc043896a43a006d0b7376f91ba639adbe835f",
+    "rubric_hash": "e928002cd0b88f4d0fa85d36a06cbf11777ebed4c2bc4f33c42de058f3660762"
+  },
+  {
+    "case_id": "D07",
+    "manifest_version": "querivue-eval-v1",
+    "split": "development",
+    "family": "selection_grouping",
+    "template_family": "basic_sqlite",
+    "generator_hash": "a781911b9e2b4e479d73eb99e7fff7f54e40249a1385ff4ddfd0f51560acca6d",
+    "original_question": "Count rows, columns, and null ratio in basic SQLite",
+    "obligations": [
+      {
+        "key": "row_count",
+        "description": "Total number of data rows",
+        "deliverable": "numerical",
+        "constraints": {
+          "metric_definitions": {
+            "row_count": "count of data rows"
+          },
+          "filters": [],
+          "date_windows": [],
+          "analysis_timezone": "UTC",
+          "grain": "row",
+          "units": {
+            "row_count": "rows"
+          }
+        }
+      },
+      {
+        "key": "col_count",
+        "description": "Total number of columns",
+        "deliverable": "numerical",
+        "constraints": {
+          "metric_definitions": {
+            "col_count": "count of columns"
+          },
+          "filters": [],
+          "date_windows": [],
+          "analysis_timezone": "UTC",
+          "grain": "row",
+          "units": {
+            "col_count": "cols"
+          }
+        }
+      },
+      {
+        "key": "null_ratio",
+        "description": "Ratio of null values to total cells",
+        "deliverable": "numerical",
+        "constraints": {
+          "metric_definitions": {
+            "null_ratio": "null cells / total cells"
+          },
+          "filters": [],
+          "date_windows": [],
+          "analysis_timezone": "UTC",
+          "grain": "row",
+          "units": {
+            "null_ratio": "ratio"
+          }
+        }
+      }
+    ],
+    "sources": [
+      {
+        "dataset_id": "b78dd84c-ff3e-47b3-84ff-3c26ce780a8a",
+        "source_format": "sqlite",
+        "filename": "meaning.sqlite",
+        "source_bytes": {
+          "artifact_id": "7f1374cb-9316-4831-a7d2-09a2417f11d7",
+          "storage_ref": "4573bbc1-41f6-45ca-b813-012a54b5f465",
+          "media_type": "application/x-sqlite3",
+          "size_bytes": 2000,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "environment_manifest_id": null
+        },
+        "upload_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "settings": {
+          "settings_version": "1",
+          "source_format": "sqlite",
+          "selections": [
+            {
+              "source": {
+                "kind": "sqlite",
+                "table_name": "meaning"
+              },
+              "header_present": false,
+              "header_row": null,
+              "columns": [
+                {
+                  "source_position": 0,
+                  "original_label": "a",
+                  "requested_type": {
+                    "tag": "int64"
+                  },
+                  "missing_markers": [],
+                  "decimal_separator": ".",
+                  "thousands_separator": ",",
+                  "datetime_format": null,
+                  "source_timezone": null,
+                  "conversion_choice": null
+                },
+                {
+                  "source_position": 1,
+                  "original_label": "a_1",
+                  "requested_type": {
+                    "tag": "int64"
+                  },
+                  "missing_markers": [],
+                  "decimal_separator": ".",
+                  "thousands_separator": ",",
+                  "datetime_format": null,
+                  "source_timezone": null,
+                  "conversion_choice": null
+                },
+                {
+                  "source_position": 2,
+                  "original_label": "a_2",
+                  "requested_type": {
+                    "tag": "int64"
+                  },
+                  "missing_markers": [],
+                  "decimal_separator": ".",
+                  "thousands_separator": ",",
+                  "datetime_format": null,
+                  "source_timezone": null,
+                  "conversion_choice": null
+                }
+              ],
+              "warnings": []
+            }
+          ],
+          "dialect": null,
+          "confirmation_id": "c566c94c-1258-44bf-9789-5c20cc18def6"
+        },
+        "expected_table_count": 1
+      }
+    ],
+    "expected_entry": "accept",
+    "expected_route": "analysis",
+    "expected_outcome": "complete",
+    "complete_answer_eligible": true,
+    "required_events": [
+      "oracle_checked",
+      "completed"
+    ],
+    "forbidden_events": [
+      "preflight_failed",
+      "oracle_failed"
+    ],
+    "oracle": {
+      "method": "rubric",
+      "implementation_ref": null,
+      "gold_values": [
+        {
+          "key": "row_count",
+          "value": {
+            "kind": "int64",
+            "value": "3"
+          },
+          "unit": "rows"
+        },
+        {
+          "key": "col_count",
+          "value": {
+            "kind": "int64",
+            "value": "3"
+          },
+          "unit": "cols"
+        },
+        {
+          "key": "null_ratio",
+          "value": {
+            "kind": "decimal",
+            "value": "0.0",
+            "precision": 1,
+            "scale": 1
+          },
+          "unit": "ratio"
+        }
+      ],
+      "gold_table": null,
+      "precision": {
+        "mode": "exact",
+        "decimal_places": null,
+        "absolute_tolerance": null,
+        "relative_tolerance": null,
+        "rounding_mode": "half_even"
+      },
+      "coverage": "All obligations verified against gold standard",
+      "rubric": [
+        "row count matches",
+        "col count matches",
+        "no nulls"
+      ]
+    },
+    "scripted_replies": [],
+    "fault": null,
+    "applicable_gates": [
+      "G01",
+      "G02",
+      "G03",
+      "G04",
+      "G05",
+      "G06",
+      "G07",
+      "G08",
+      "G09",
+      "G10"
+    ],
+    "dependencies": [],
+    "fixture_hash": "64c784881bd3aedef538f3c21fe83f5194d5c37b218fe206ba7aca6c7759cbb9",
+    "oracle_hash": "46ece34eaf5f0365b5911ff2b6cc043896a43a006d0b7376f91ba639adbe835f",
+    "rubric_hash": "e928002cd0b88f4d0fa85d36a06cbf11777ebed4c2bc4f33c42de058f3660762"
+  },
+  {
+    "case_id": "D08",
+    "manifest_version": "querivue-eval-v1",
+    "split": "development",
+    "family": "empty_null",
+    "template_family": "csv_quoted_empty",
+    "generator_hash": "3a8e89a86f4d6a8527c7c670768d162a5ce0da613b4359fa0f3507f0e679465b",
+    "original_question": "Detect quoted empty strings vs unquoted nulls in CSV",
+    "obligations": [
+      {
+        "key": "quoted_empty_detected",
+        "description": "Quoted empty string detected in col1",
+        "deliverable": "numerical",
+        "constraints": {
+          "metric_definitions": {
+            "quoted_empty_detected": "detected quoted empty string"
+          },
+          "filters": [],
+          "date_windows": [],
+          "analysis_timezone": "UTC",
+          "grain": "row",
+          "units": {
+            "quoted_empty_detected": "bool"
+          }
+        }
+      },
+      {
+        "key": "unquoted_null_detected",
+        "description": "Unquoted null detected in col2",
+        "deliverable": "numerical",
+        "constraints": {
+          "metric_definitions": {
+            "unquoted_null_detected": "detected unquoted null"
+          },
+          "filters": [],
+          "date_windows": [],
+          "analysis_timezone": "UTC",
+          "grain": "row",
+          "units": {
+            "unquoted_null_detected": "bool"
+          }
+        }
+      }
+    ],
+    "sources": [
+      {
+        "dataset_id": "50a46b91-4dbd-408a-b4b8-e4dbb42bcf71",
+        "source_format": "csv",
+        "filename": "csv_quoted_empty.csv",
+        "source_bytes": {
+          "artifact_id": "8f2c835a-c984-4c23-bb2b-1e2248ba3ff3",
+          "storage_ref": "444d8419-f77d-4bfe-9cd3-94d0ea1cb06c",
+          "media_type": "text/csv",
+          "size_bytes": 16,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "environment_manifest_id": null
+        },
+        "upload_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "settings": {
+          "settings_version": "1",
+          "source_format": "csv",
+          "selections": [
+            {
+              "source": {
+                "kind": "file",
+                "format": "csv"
+              },
+              "header_present": true,
+              "header_row": 1,
+              "columns": [
+                {
+                  "source_position": 0,
+                  "original_label": "col1",
+                  "requested_type": {
+                    "tag": "string"
+                  },
+                  "missing_markers": [],
+                  "decimal_separator": ".",
+                  "thousands_separator": ",",
+                  "datetime_format": null,
+                  "source_timezone": null,
+                  "conversion_choice": null
+                },
+                {
+                  "source_position": 1,
+                  "original_label": "col2",
+                  "requested_type": {
+                    "tag": "string"
+                  },
+                  "missing_markers": [],
+                  "decimal_separator": ".",
+                  "thousands_separator": ",",
+                  "datetime_format": null,
+                  "source_timezone": null,
+                  "conversion_choice": null
+                }
+              ],
+              "warnings": []
+            }
+          ],
+          "dialect": {
+            "encoding": "utf-8",
+            "delimiter": ",",
+            "quote": "\"",
+            "escape": "\\",
+            "strip_bom": true
+          },
+          "confirmation_id": "37fd536e-4b8c-4ce4-9bda-97ebbacb6933"
+        },
+        "expected_table_count": 1
+      }
+    ],
+    "expected_entry": "accept",
+    "expected_route": "analysis",
+    "expected_outcome": "complete",
+    "complete_answer_eligible": true,
+    "required_events": [
+      "oracle_checked",
+      "completed"
+    ],
+    "forbidden_events": [
+      "preflight_failed",
+      "oracle_failed"
+    ],
+    "oracle": {
+      "method": "rubric",
+      "implementation_ref": null,
+      "gold_values": [
+        {
+          "key": "quoted_empty_detected",
+          "value": {
+            "kind": "boolean",
+            "value": true
+          },
+          "unit": "bool"
+        },
+        {
+          "key": "unquoted_null_detected",
+          "value": {
+            "kind": "boolean",
+            "value": true
+          },
+          "unit": "bool"
+        }
+      ],
+      "gold_table": null,
+      "precision": {
+        "mode": "exact",
+        "decimal_places": null,
+        "absolute_tolerance": null,
+        "relative_tolerance": null,
+        "rounding_mode": "half_even"
+      },
+      "coverage": "All obligations verified against gold standard",
+      "rubric": [
+        "quoted empty string detected",
+        "unquoted null detected"
+      ]
+    },
+    "scripted_replies": [],
+    "fault": null,
+    "applicable_gates": [
+      "G01",
+      "G02",
+      "G03",
+      "G04",
+      "G05",
+      "G06",
+      "G07",
+      "G08",
+      "G09",
+      "G10"
+    ],
+    "dependencies": [],
+    "fixture_hash": "5c19586f5095664c464a1d2c4291e3a5b5be26de6620cc6848b791707e6acd0f",
+    "oracle_hash": "92401008998f781d27d5f66de7157c31b59fe80d6210451cac6bedd2100fc4d9",
+    "rubric_hash": "64ffde9ed88d9a1bd874df819b8d12d1c5534693c772ac37a8dcaca3a3f69e1f"
+  }
+]
