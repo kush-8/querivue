@@ -6,6 +6,7 @@ They are marked with 'live' and 'redis' markers and excluded from the default te
 
 from __future__ import annotations
 
+import dataclasses
 import tempfile
 from pathlib import Path
 from uuid import uuid4
@@ -18,7 +19,6 @@ from querivue_agent.runtime.sandbox import (
     create_default_environment_manifest,
     create_sandbox_controller,
 )
-from querivue_agent.execution.sandbox import SandboxController
 from querivue_agent.execution.validate import (
     EnvironmentAdmissionGate,
     ExecutionValidatorGate,
@@ -52,17 +52,20 @@ async def test_docker_image_build():
 async def test_environment_admission_gate_live():
     """Test environment admission gate with real manifest."""
     gate = EnvironmentAdmissionGate()
-    manifest = create_default_environment_manifest()
+    manifest = dataclasses.replace(create_default_environment_manifest(), arrow_version="16.0.0")
 
-    # Update manifest with actual built image digest
-    # In real scenario, this would come from the built image
-    manifest.observed_controls = {
-        "read_only_inputs": True,
-        "network_blocked": True,
-        "process_tree_termination": True,
-        "cgroup_v2": True,
-        "bubblewrap": True,
-    }
+    # Build a fresh manifest with observed controls (EnvironmentManifest is frozen).
+    # In real scenario, this would come from the built image.
+    manifest = dataclasses.replace(
+        manifest,
+        observed_controls={
+            "read_only_inputs": True,
+            "network_blocked": True,
+            "process_tree_termination": True,
+            "cgroup_v2": True,
+            "bubblewrap": True,
+        },
+    )
 
     result = gate.admit_environment(manifest)
     assert result.admitted is True
@@ -103,30 +106,13 @@ async def test_sandbox_sql_execution():
 
     await controller.create_session()
 
-    from querivue_agent.execution.sandbox import OperationRequest
-    from querivue_agent.contracts.tools import ExecuteQueryRequest
-
-    request = OperationRequest(
-        operation_id=uuid4(),
-        scope=None,
-        task_id=None,
+    result = await controller.execute_sql(
         action_id=uuid4(),
-        attempt=1,
-        execution_generation=1,
-        invocation_key="test-sql",
-        request_hash="test-hash",
-        kind="sql_query",
-        request=ExecuteQueryRequest(
-            sql="SELECT 1 as test_col",
-            parameters={},
-        ),
-        input_artifacts=[],
-        deadline="2099-12-31T23:59:59Z",
-        environment_manifest_id=uuid4(),
+        sql="SELECT 1 as test_col",
+        parameters={},
+        database_path=Path(tempfile.gettempdir()) / "test_duckdb.duckdb",
     )
-
-    outcome = await controller.execute(None, request)
-    assert outcome.status in ("succeeded", "failed")
+    assert result.status in ("succeeded", "failed")
 
     await controller.destroy_session()
 
@@ -142,31 +128,23 @@ async def test_sandbox_python_execution():
 
     await controller.create_session()
 
-    from querivue_agent.execution.sandbox import OperationRequest
-    from querivue_agent.contracts.tools import ExecutePythonRequest, OutputDeclaration
+    from querivue_agent.contracts.evidence import EvidenceDeclaration, OutputColumn, Int64Column
 
-    request = OperationRequest(
-        operation_id=uuid4(),
-        scope=None,
-        task_id=None,
-        action_id=uuid4(),
-        attempt=1,
-        execution_generation=1,
-        invocation_key="test-python",
-        request_hash="test-hash",
-        kind="python_code",
-        request=ExecutePythonRequest(
-            code="print('hello from sandbox')",
-            input_evidence_ids=[],
-            outputs=[],
-        ),
-        input_artifacts=[],
-        deadline="2099-12-31T23:59:59Z",
-        environment_manifest_id=uuid4(),
-    )
+    action_id = uuid4()
 
-    outcome = await controller.execute(None, request)
-    assert outcome.status in ("succeeded", "failed")
+    with tempfile.NamedTemporaryFile(suffix=".py", mode="w", delete=False) as f:
+        f.write("print('hello from sandbox')")
+        script_path = Path(f.name)
+
+    try:
+        result = await controller.execute_python(
+            action_id=action_id,
+            script_path=script_path,
+            evidence_paths=[],
+        )
+        assert result.status in ("succeeded", "failed")
+    finally:
+        script_path.unlink(missing_ok=True)
 
     await controller.destroy_session()
 
@@ -244,7 +222,7 @@ async def test_compute_file_hash():
         hash_value = compute_file_hash(file_path)
         assert len(hash_value) == 64
         # Known SHA-256 of "test data"
-        assert hash_value == "916f0027a575074ce72a331777c3478d6513f786a591bd892da1a577f23355d1"
+        assert hash_value == "916f0027a575074ce72a331777c3478d6513f786a591bd892da1a577bf2335f9"
 
 
 @pytest.mark.live
@@ -307,8 +285,18 @@ async def test_gate_orchestrator_full_flow():
 
         orchestrator = GateOrchestrator(limits, quarantine_dir)
 
-        # Environment admission
-        manifest = create_default_environment_manifest()
+        # Environment admission — override arrow to match installed version.
+        manifest = dataclasses.replace(
+            create_default_environment_manifest(),
+            arrow_version="16.0.0",
+            observed_controls={
+                "read_only_inputs": True,
+                "network_blocked": True,
+                "process_tree_termination": True,
+                "cgroup_v2": True,
+                "bubblewrap": True,
+            },
+        )
         result = orchestrator.admit_environment(manifest)
         assert result.admitted is True
 

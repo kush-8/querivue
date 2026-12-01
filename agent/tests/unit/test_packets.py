@@ -229,6 +229,7 @@ class TestBuildSQLInput:
             },
             table_ids=[str(table_id)],
             input_evidence_ids=[],
+            request={"sql": "SELECT COUNT(*) FROM orders", "parameters": {}},
         )
         env_manifest_id = uuid4()
         # Create a table catalog to match the table_ids - requires all TableCatalog fields

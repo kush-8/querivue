@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from typing import Any, AsyncIterator
 from uuid import UUID
@@ -45,6 +46,23 @@ class RedisCheckpointSaver(BaseCheckpointSaver):
     def _run_id_to_config(self, run_id: UUID) -> RunnableConfig:
         """Convert run_id to config."""
         return {"configurable": {"thread_id": str(run_id)}}
+
+    def _extract_run_state(self, channel_values: dict[str, Any]) -> RunState:
+        """Pull a RunState out of a checkpoint's channel_values.
+
+        Three shapes arrive here: a nested {"run_state": RunState} (what we emit on
+        read and what hand-built tests pass), LangGraph's input channel
+        ({"__start__": RunState, ...}) where the whole object lives on one channel,
+        and a fully-flattened per-field dict. Prefer a stored RunState object; if
+        only individual fields are present, rebuild from them.
+        """
+        for value in channel_values.values():
+            if isinstance(value, RunState):
+                return value
+        fields = {f.name for f in dataclasses.fields(RunState)}
+        if not fields.intersection(channel_values):
+            raise ValueError("Checkpoint missing run_state in channel_values")
+        return RunState(**{k: v for k, v in channel_values.items() if k in fields})
 
     def _checkpoint_record_to_tuple(
         self,
@@ -144,10 +162,8 @@ class RedisCheckpointSaver(BaseCheckpointSaver):
         if not run_id:
             raise ValueError("No thread_id in config")
 
-        # Extract run_state from checkpoint
-        run_state = checkpoint.get("channel_values", {}).get("run_state")
-        if not isinstance(run_state, RunState):
-            raise ValueError("Checkpoint missing run_state in channel_values")
+        # Extract run_state from checkpoint (nested or LangGraph-flattened channels)
+        run_state = self._extract_run_state(checkpoint.get("channel_values", {}))
 
         # Determine parent checkpoint ID
         parent_checkpoint_id = None

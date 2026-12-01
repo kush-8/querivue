@@ -260,6 +260,7 @@ def test_every_analytical_role_round_trips_through_discriminated_union():
         "request": {
             "type": "sql", "action_id": ACTION, "objective": "Count orders",
             "constraints": constraints(), "table_ids": [], "input_evidence_ids": [EVIDENCE],
+            "request": {"sql": "SELECT COUNT(*) FROM orders", "parameters": {}},
         },
         "tables": [], "evidence": [evidence()], "table_profiles": [],
     }

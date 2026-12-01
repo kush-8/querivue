@@ -1,0 +1,16 @@
+id,product,category,revenue,units_sold,region,date
+1,Laptop Pro,Electronics,2400.00,3,North,2024-01-15
+2,Wireless Mouse,Electronics,45.00,100,North,2024-01-16
+3,Mechanical Keyboard,Electronics,150.00,20,South,2024-01-17
+4,Ultrawide Monitor,Electronics,800.00,5,East,2024-01-18
+5,Standing Desk,Furniture,650.00,4,West,2024-01-19
+6,Ergonomic Chair,Furniture,350.00,8,North,2024-01-20
+7,iPhone 15,Electronics,1200.00,10,South,2024-01-21
+8,iPad Pro,Electronics,900.00,6,East,2024-01-22
+9,Floor Lamp,Furniture,120.00,15,West,2024-01-23
+10,Noise Cancelling Headphones,Electronics,300.00,25,North,2024-01-24
+11,Tablet Stand,Electronics,40.00,50,South,2024-01-25
+12,Bookshelf,Furniture,180.00,6,East,2024-01-26
+13,Monitor Arm,Electronics,120.00,12,West,2024-01-27
+14,Keyboard Tray,Furniture,80.00,10,North,2024-01-28
+15,Webcam 4K,Electronics,200.00,15,South,2024-01-29

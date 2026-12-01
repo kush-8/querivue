@@ -60,7 +60,9 @@ def test_canonical_offline_sample_loads_without_inventing_live_settings() -> Non
     assert config.operational is None
     assert config.build is None
     assert config.environment is None
-    assert config.models == {}
+    # development.toml now has Ollama Cloud models configured
+    assert set(config.models.keys()) == ROLES
+    assert all(m.route_policy is not None for m in config.models.values())
     assert config.spend_caps is not None
     assert set(config.spend_caps.model_dump().values()) == {"0.00"}
 
@@ -247,7 +249,170 @@ meter = "request"
 unit_size = 1
 usd_per_unit = "0.00"
 """
-    path = write_toml(tmp_path, SAMPLE.read_text(encoding="utf-8") + identity)
+    # Use minimal base config to avoid duplicate keys from development.toml
+    base = """
+schema_version = 1
+profile = "offline"
+live_enabled = false
+hosted_tracing_enabled = false
+
+[run_limits]
+active_seconds = 600
+hard_wall_seconds = 3600
+input_tokens = 1250000
+output_tokens = 190000
+pending_tasks = 4
+actions_per_task = 2
+concurrent_actions = 2
+dispatch_attempts = 8
+review_passes = 2
+clarification_slots = 2
+deliberate_retries_per_action = 1
+
+[role_limits.entry]
+limit_scope = "intake_chain"
+request_input_tokens = 8192
+request_output_tokens = 512
+cumulative_input_tokens = 32768
+cumulative_output_tokens = 2048
+logical_invocations = 2
+physical_requests = 4
+active_seconds = 40
+request_timeout_seconds = 10
+
+[role_limits.supervisor]
+limit_scope = "run"
+request_input_tokens = 16384
+request_output_tokens = 4096
+cumulative_input_tokens = 245760
+cumulative_output_tokens = 61440
+logical_invocations = 14
+physical_requests = 15
+active_seconds = 120
+request_timeout_seconds = 15
+
+[role_limits.sql]
+limit_scope = "action"
+request_input_tokens = 16384
+request_output_tokens = 4096
+cumulative_input_tokens = 64000
+cumulative_output_tokens = 8000
+logical_invocations = 8
+physical_requests = 8
+active_seconds = 120
+request_timeout_seconds = 20
+
+[role_limits.python]
+limit_scope = "action"
+request_input_tokens = 16384
+request_output_tokens = 4096
+cumulative_input_tokens = 64000
+cumulative_output_tokens = 8000
+logical_invocations = 8
+physical_requests = 8
+active_seconds = 120
+request_timeout_seconds = 20
+
+[role_limits.answer]
+limit_scope = "run"
+request_input_tokens = 16384
+request_output_tokens = 4096
+cumulative_input_tokens = 81920
+cumulative_output_tokens = 20480
+logical_invocations = 4
+physical_requests = 5
+active_seconds = 60
+request_timeout_seconds = 30
+
+[role_limits.reviewer]
+limit_scope = "run"
+request_input_tokens = 32768
+request_output_tokens = 4096
+cumulative_input_tokens = 163840
+cumulative_output_tokens = 20480
+logical_invocations = 4
+physical_requests = 5
+active_seconds = 60
+request_timeout_seconds = 20
+
+[role_limits.clarification]
+limit_scope = "run"
+request_input_tokens = 8192
+request_output_tokens = 1024
+cumulative_input_tokens = 32768
+cumulative_output_tokens = 4096
+logical_invocations = 4
+physical_requests = 4
+active_seconds = 30
+request_timeout_seconds = 10
+
+[context_limits]
+thread_candidates = 5
+label_utf8_bytes = 256
+unanchored_candidates = 1
+optional_exchanges = 2
+entry_optional_tokens = 1024
+clarification_optional_tokens = 1024
+other_optional_tokens = 2048
+evidence_views = 8
+analysis_preview_rows = 32
+answer_preview_rows = 128
+preview_columns = 32
+charts = 4
+cell_utf8_bytes = 2048
+default_preview_rows = 8
+overflow_replans = 2
+compaction_trigger_percent = 75
+compaction_rebuilds = 1
+
+[sql_limits]
+max_model_requests = 8
+max_tool_calls = 6
+max_executions = 4
+max_corrections = 2
+max_terminal_corrections = 1
+max_transient_retries = 1
+no_progress_rounds = 2
+active_seconds = 120
+execution_seconds = 30
+
+[python_limits]
+max_model_requests = 8
+max_tool_calls = 6
+max_executions = 4
+max_corrections = 2
+max_terminal_corrections = 1
+max_transient_retries = 1
+no_progress_rounds = 2
+active_seconds = 120
+execution_seconds = 30
+
+[review_limits]
+logical_passes = 2
+logical_per_pass = 2
+physical_per_pass = 3
+total_physical = 5
+total_logical = 4
+per_pass_seconds = 30
+total_seconds = 60
+request_timeout_seconds = 20
+finalization_seconds = 5
+max_findings = 8
+supports_per_finding = 16
+support_occurrences = 64
+block_ids_per_finding = 16
+text_utf8_bytes = 1024
+json_bytes = 32768
+
+[spend_caps]
+operator = "0.00"
+project = "0.00"
+intake = "0.00"
+action = "0.00"
+run = "0.00"
+suite = "0.00"
+"""
+    path = write_toml(tmp_path, base + identity)
     with pytest.raises(ConfigError) as error:
         load_config(path, {"PROVIDER_TOKEN": SECRET})
     assert SECRET not in str(error.value)
@@ -263,7 +428,170 @@ def test_loader_ignores_unrelated_env_and_rejects_enabled_ambient_tracing() -> N
 
 
 def test_loader_reads_only_named_credentials_and_never_echoes_them(tmp_path: Path) -> None:
-    text = SAMPLE.read_text(encoding="utf-8") + "\n[models.entry]\ncredential_env = 'PROVIDER_TOKEN'\n"
+    # Use minimal base config to avoid duplicate keys from development.toml
+    base = """
+schema_version = 1
+profile = "offline"
+live_enabled = false
+hosted_tracing_enabled = false
+
+[run_limits]
+active_seconds = 600
+hard_wall_seconds = 3600
+input_tokens = 1250000
+output_tokens = 190000
+pending_tasks = 4
+actions_per_task = 2
+concurrent_actions = 2
+dispatch_attempts = 8
+review_passes = 2
+clarification_slots = 2
+deliberate_retries_per_action = 1
+
+[role_limits.entry]
+limit_scope = "intake_chain"
+request_input_tokens = 8192
+request_output_tokens = 512
+cumulative_input_tokens = 32768
+cumulative_output_tokens = 2048
+logical_invocations = 2
+physical_requests = 4
+active_seconds = 40
+request_timeout_seconds = 10
+
+[role_limits.supervisor]
+limit_scope = "run"
+request_input_tokens = 16384
+request_output_tokens = 4096
+cumulative_input_tokens = 245760
+cumulative_output_tokens = 61440
+logical_invocations = 14
+physical_requests = 15
+active_seconds = 120
+request_timeout_seconds = 15
+
+[role_limits.sql]
+limit_scope = "action"
+request_input_tokens = 16384
+request_output_tokens = 4096
+cumulative_input_tokens = 64000
+cumulative_output_tokens = 8000
+logical_invocations = 8
+physical_requests = 8
+active_seconds = 120
+request_timeout_seconds = 20
+
+[role_limits.python]
+limit_scope = "action"
+request_input_tokens = 16384
+request_output_tokens = 4096
+cumulative_input_tokens = 64000
+cumulative_output_tokens = 8000
+logical_invocations = 8
+physical_requests = 8
+active_seconds = 120
+request_timeout_seconds = 20
+
+[role_limits.answer]
+limit_scope = "run"
+request_input_tokens = 16384
+request_output_tokens = 4096
+cumulative_input_tokens = 81920
+cumulative_output_tokens = 20480
+logical_invocations = 4
+physical_requests = 5
+active_seconds = 60
+request_timeout_seconds = 30
+
+[role_limits.reviewer]
+limit_scope = "run"
+request_input_tokens = 32768
+request_output_tokens = 4096
+cumulative_input_tokens = 163840
+cumulative_output_tokens = 20480
+logical_invocations = 4
+physical_requests = 5
+active_seconds = 60
+request_timeout_seconds = 20
+
+[role_limits.clarification]
+limit_scope = "run"
+request_input_tokens = 8192
+request_output_tokens = 1024
+cumulative_input_tokens = 32768
+cumulative_output_tokens = 4096
+logical_invocations = 4
+physical_requests = 4
+active_seconds = 30
+request_timeout_seconds = 10
+
+[context_limits]
+thread_candidates = 5
+label_utf8_bytes = 256
+unanchored_candidates = 1
+optional_exchanges = 2
+entry_optional_tokens = 1024
+clarification_optional_tokens = 1024
+other_optional_tokens = 2048
+evidence_views = 8
+analysis_preview_rows = 32
+answer_preview_rows = 128
+preview_columns = 32
+charts = 4
+cell_utf8_bytes = 2048
+default_preview_rows = 8
+overflow_replans = 2
+compaction_trigger_percent = 75
+compaction_rebuilds = 1
+
+[sql_limits]
+max_model_requests = 8
+max_tool_calls = 6
+max_executions = 4
+max_corrections = 2
+max_terminal_corrections = 1
+max_transient_retries = 1
+no_progress_rounds = 2
+active_seconds = 120
+execution_seconds = 30
+
+[python_limits]
+max_model_requests = 8
+max_tool_calls = 6
+max_executions = 4
+max_corrections = 2
+max_terminal_corrections = 1
+max_transient_retries = 1
+no_progress_rounds = 2
+active_seconds = 120
+execution_seconds = 30
+
+[review_limits]
+logical_passes = 2
+logical_per_pass = 2
+physical_per_pass = 3
+total_physical = 5
+total_logical = 4
+per_pass_seconds = 30
+total_seconds = 60
+request_timeout_seconds = 20
+finalization_seconds = 5
+max_findings = 8
+supports_per_finding = 16
+support_occurrences = 64
+block_ids_per_finding = 16
+text_utf8_bytes = 1024
+json_bytes = 32768
+
+[spend_caps]
+operator = "0.00"
+project = "0.00"
+intake = "0.00"
+action = "0.00"
+run = "0.00"
+suite = "0.00"
+"""
+    text = base + "\n[models.entry]\ncredential_env = 'PROVIDER_TOKEN'\n"
     config = load_config(write_toml(tmp_path, text), {"PROVIDER_TOKEN": SECRET, "OTHER_TOKEN": "ignored"})
     assert config.credential("entry").get_secret_value() == SECRET
     assert SECRET not in str(config.public_payload())

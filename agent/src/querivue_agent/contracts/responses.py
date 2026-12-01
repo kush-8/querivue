@@ -282,6 +282,30 @@ ReviewOutcome = Annotated[
 ]
 
 
+class SpecialistOutput(_StrictModel):
+    """Base class for specialist outcomes."""
+    pass
+
+
+class SpecialistSucceeded(SpecialistOutput):
+    status: Literal["succeeded"]
+    evidence_ids: list[CanonicalUUID]
+    chart_artifact_ids: list[CanonicalUUID]
+    limitations: list[NonblankString]
+
+
+class SpecialistBlocked(SpecialistOutput):
+    status: Literal["blocked"]
+    explanation: NonblankString
+    required_input: NonblankString
+
+
+class SpecialistFailed(SpecialistOutput):
+    status: Literal["failed"]
+    error_ref: CanonicalUUID
+    error_message: NonblankString
+
+
 ActionResult: TypeAlias = SQLOutcome | PythonOutcome | AnswerOutcome | ClarificationOutcome
 
 

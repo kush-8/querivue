@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -211,7 +212,7 @@ async def run_supervisor_step(
         current_task=run_state.current_task,
         environment_manifest_id=UUID("00000000-0000-0000-0000-000000000000"),
         policy_version="1.0",
-        configuration_hash="config-v1",
+        configuration_hash=hashlib.sha256(b"config").hexdigest(),
         queue_revision=run_state.execution_status.get("queue_revision", 0),
         analysis_started=run_state.execution_status.get("analysis_started", False),
     )

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -159,7 +160,7 @@ async def _execute_action(
             attempt=run_state.execution_status.get("expected_attempt", 1),
             environment_manifest_id=UUID("00000000-0000-0000-0000-000000000000"),
             policy_version="1.0",
-            configuration_hash="config-v1",
+            configuration_hash=hashlib.sha256(b"config").hexdigest(),
             tables=[],
             table_profiles=[],
         )
@@ -172,7 +173,7 @@ async def _execute_action(
             attempt=run_state.execution_status.get("expected_attempt", 1),
             environment_manifest_id=UUID("00000000-0000-0000-0000-000000000000"),
             policy_version="1.0",
-            configuration_hash="config-v1",
+            configuration_hash=hashlib.sha256(b"config").hexdigest(),
         )
         role = "python_specialist"
     else:

@@ -14,6 +14,11 @@ from typing import Any, Literal
 from querivue_agent.contracts.budgets import BudgetSnapshot
 from querivue_agent.contracts.common import Scope
 from querivue_agent.contracts.manifests import ProviderIdentity, InferenceSettings
+from querivue_agent.runtime.langsmith_export import (
+    LangSmithExporter,
+    create_langsmith_exporter,
+    is_langsmith_export_enabled,
+)
 
 
 @dataclass(frozen=True)
@@ -69,6 +74,9 @@ class TraceRecorder:
         self._events: list[TraceEvent] = []
         self._spans: dict[str, TraceSpan] = {}
         self._current_span: TraceSpan | None = None
+
+        # Optional LangSmith exporter (initialized lazily on save)
+        self._langsmith_exporter: LangSmithExporter | None = None
 
     @property
     def run_id(self) -> str:
@@ -313,11 +321,26 @@ class TraceRecorder:
         )
 
     def save(self) -> Path:
-        """Save trace to disk."""
+        """Save trace to disk and optionally export to LangSmith."""
         trace_file = self._trace_dir / f"trace_{self._run_id}.jsonl"
         with trace_file.open("w", encoding="utf-8") as f:
             for event in self._events:
                 f.write(json.dumps(event.__dict__, separators=(",", ":")) + "\n")
+
+        # Optionally export to LangSmith (T06 policy: opt-in only)
+        if is_langsmith_export_enabled():
+            try:
+                if self._langsmith_exporter is None:
+                    self._langsmith_exporter = create_langsmith_exporter()
+                if self._langsmith_exporter:
+                    import asyncio
+                    asyncio.create_task(self._langsmith_exporter.export_run(
+                        self._run_id, self._events
+                    ))
+            except Exception:
+                # Silently fail - observability must not break execution
+                pass
+
         return trace_file
 
     def get_events(self) -> list[TraceEvent]:

@@ -14,8 +14,9 @@ from querivue_agent.contracts.budgets import (
     ReservationRequest,
     CounterAmounts,
     ProtectedReserve,
+    ClockReading,
 )
-from querivue_agent.contracts.budgets import ClockReading
+from querivue_agent.runtime.budgets import create_initial_budget
 from querivue_agent.contracts.catalog import PreparedCandidate
 from querivue_agent.contracts.common import OwnerFence, Scope
 from querivue_agent.contracts.entry import EntryInput as IntakeEntryInput
@@ -38,10 +39,11 @@ from querivue_agent.contracts.records import (
     OperationRequest,
     QueueReceipt,
     ResumeReceipt,
+    RetirementProof,
     ReviewReservation,
 )
 from querivue_agent.contracts.evidence import EvidenceRef
-from querivue_agent.runtime.budgets import check_reservation, create_initial_budget
+from querivue_agent.runtime.budgets import check_reservation
 from querivue_agent.storage.ledger import Ledger, LedgerOps
 
 
@@ -291,13 +293,17 @@ class Authority:
             trusted=True,
         )
 
-        # Get current budget from ledger
-        run = self._ops.get_run(str(fence.scope.run_id))
-        if run is None:
-            raise ValueError("run not found")
-
-        # For now, use initial budget - in reality would read from ledger
-        current = create_initial_budget(fence.scope)
+        # Get current budget from ledger (latest snapshot)
+        run_id = str(fence.scope.run_id)
+        budget_snapshot = self._ops.get_latest_budget_snapshot(run_id)
+        if budget_snapshot is None:
+            # No snapshot exists yet - this is the first reservation, use initial
+            run = self._ops.get_run(run_id)
+            if run is None:
+                raise ValueError("run not found")
+            current = BudgetSnapshot.model_validate_json(run["budget_json"])
+        else:
+            current = BudgetSnapshot.model_validate_json(budget_snapshot["budget_json"])
 
         # Convert ModelRequest to ReservationRequest
         reservation_request = ReservationRequest(
@@ -323,7 +329,7 @@ class Authority:
         )
 
         decision = check_reservation(current, reservation_request, now)
-        if not decision.granted:
+        if decision.status == "denied":
             raise ValueError(f"model reservation denied: {decision.reason}")
 
         reservation_id = str(uuid4())
@@ -397,14 +403,31 @@ class Authority:
         )
 
     def reserve_review(self, request: ReviewInput, fence: OwnerFence) -> ReviewReservation:
-        """Reserve review pass."""
+        """Reserve review pass - calculate from actual review input size."""
         now = ClockReading(
             utc_timestamp=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
             monotonic_milliseconds=0,
             process_id=str(uuid4()),
             trusted=True,
         )
-        current = create_initial_budget(fence.scope)
+
+        # Get current budget from ledger
+        run_id = str(fence.scope.run_id)
+        budget_snapshot = self._ops.get_latest_budget_snapshot(run_id)
+        if budget_snapshot is None:
+            run = self._ops.get_run(run_id)
+            if run is None:
+                raise ValueError("run not found")
+            current = BudgetSnapshot.model_validate_json(run["budget_json"])
+        else:
+            current = BudgetSnapshot.model_validate_json(budget_snapshot["budget_json"])
+
+        # Calculate token estimates from actual review input size
+        draft_text_len = len(request.rendered_text)
+        input_packet_size = len(request.packet.content_hash)
+        # Rough estimation: ~4 chars per token
+        estimated_input_tokens = max(1000, draft_text_len // 4 + input_packet_size // 4)
+        estimated_output_tokens = max(500, estimated_input_tokens // 4)
 
         # Convert ReviewInput to ReservationRequest
         reservation_request = ReservationRequest(
@@ -414,8 +437,8 @@ class Authority:
             counters=CounterAmounts(
                 physical_requests=1,
                 logical_invocations=1,
-                input_tokens=10000,
-                output_tokens=5000,
+                input_tokens=estimated_input_tokens,
+                output_tokens=estimated_output_tokens,
                 tool_calls=0,
                 query_executions=0,
                 dispatch_attempts=1,  # One review pass
@@ -430,7 +453,7 @@ class Authority:
         )
 
         decision = check_reservation(current, reservation_request, now)
-        if not decision.granted:
+        if decision.status == "denied":
             raise ValueError(f"review reservation denied: {decision.reason}")
 
         reservation_id = str(uuid4())
@@ -439,8 +462,8 @@ class Authority:
             reservation_id=reservation_id,
             review_id=review_id,
             max_physical_requests=1,
-            max_input_tokens=10000,
-            max_output_tokens=5000,
+            max_input_tokens=estimated_input_tokens,
+            max_output_tokens=estimated_output_tokens,
             cost_usd="0.05",
             deadline=now.utc_timestamp,
         )
@@ -449,14 +472,14 @@ class Authority:
             reservation_id=reservation_id,
             scope=fence.scope,
             request=request,
-            review_input_packet_hash=str(uuid4()),
+            review_input_packet_hash=request.packet.content_hash,
             fence=fence,
-            budget_reservation_id=str(uuid4()),
+            budget_reservation_id=reservation_id,
             reserved_at=now.utc_timestamp,
             deadline=now.utc_timestamp,
             max_physical_requests=1,
-            max_input_tokens=10000,
-            max_output_tokens=5000,
+            max_input_tokens=estimated_input_tokens,
+            max_output_tokens=estimated_output_tokens,
             cost_usd="0.05",
         )
 
@@ -684,14 +707,16 @@ class Authority:
     # --- Read/projection methods ---
 
     def read_projection(self, run_id: UUID, scope: Scope) -> GraphProjection:
-        """Read run projection for graph execution."""
+        """Read run projection for graph execution - full reconstruction from ledger."""
         from querivue_agent.contracts.state import GraphProjection, RunState, RunExecutionStatus
         from querivue_agent.contracts.evidence import TabularEvidence
         from querivue_agent.contracts.budgets import BudgetSnapshot
         from querivue_agent.contracts.inputs import RunInput, SupervisorInput
         from querivue_agent.contracts.common import OwnerFence
         from querivue_agent.contracts.values import CanonicalUUID
-        from querivue_agent.contracts.budgets import create_initial_budget
+        from querivue_agent.contracts.actions import QueuedTask, Action
+        from querivue_agent.contracts.responses import ReviewAssessment
+        import json
 
         run_id_str = str(run_id)
 
@@ -700,12 +725,61 @@ class Authority:
         if run is None:
             raise ValueError(f"Run {run_id_str} not found")
 
-        # Build a minimal RunState from stored data
-        # In a real implementation, this would reconstruct full state from ledger
-        budget = create_initial_budget(scope)
+        # Get latest budget snapshot
+        budget_snapshot = self._ops.get_latest_budget_snapshot(run_id_str)
+        if budget_snapshot is None:
+            budget = BudgetSnapshot.model_validate_json(run["budget_json"])
+        else:
+            budget = BudgetSnapshot.model_validate_json(budget_snapshot["budget_json"])
 
+        # Load tasks from ledger
+        tasks_data = self._ops.get_tasks_for_run(run_id_str)
+        pending_tasks = []
+        for task_data in tasks_data:
+            task_json = json.loads(task_data["task_json"])
+            pending_tasks.append(QueuedTask(
+                task_id=CanonicalUUID(task_data["task_id"]),
+                kind=task_json.get("kind", "sql"),
+                objective=task_json.get("objective", ""),
+                prerequisites=[CanonicalUUID(p) for p in task_json.get("prerequisites", [])],
+                authorized_evidence=task_json.get("authorized_evidence", {}),
+                authorized_tables=task_json.get("authorized_tables", {}),
+                resource_limits=task_json.get("resource_limits", {}),
+                status=task_data["status"],
+            ))
+
+        # Load evidence from ledger (payloads)
+        evidence = {}
+        with self._ledger.transaction() as conn:
+            rows = conn.execute(
+                "SELECT payload_id, canonical_bytes FROM payloads WHERE family = 'evidence'"
+            ).fetchall()
+            for row in rows:
+                ev_data = json.loads(row["canonical_bytes"])
+                evidence[ev_data["evidence_id"]] = TabularEvidence(**ev_data)
+
+        # Load operation outcomes
+        outcomes = {}
+        with self._ledger.transaction() as conn:
+            rows = conn.execute(
+                "SELECT * FROM operation_outcomes WHERE run_id = ?", (run_id_str,)
+            ).fetchall()
+            for row in rows:
+                outcome_data = json.loads(row["outcome_json"])
+                outcomes[row["action_id"]] = outcome_data
+
+        # Load reviews
+        reviews = []
+        with self._ledger.transaction() as conn:
+            rows = conn.execute(
+                "SELECT * FROM reviews WHERE run_id = ? ORDER BY review_pass", (run_id_str,)
+            ).fetchall()
+            for row in rows:
+                reviews.append(ReviewAssessment.model_validate_json(row["assessment_json"]))
+
+        # Build execution status
         execution_status = RunExecutionStatus(
-            phase="queued",
+            phase=run.get("status", "queued"),
             fence=OwnerFence(
                 scope=scope,
                 subject_kind="run",
@@ -724,7 +798,7 @@ class Authority:
             active_draft_ref=None,
             active_review_ref=None,
             active_question_ref=None,
-            analysis_started=False,
+            analysis_started=len(pending_tasks) > 0,
             review_reservations=[],
         )
 
@@ -738,15 +812,15 @@ class Authority:
             ),
             context=SupervisorInput(
                 scope=scope,
-                conversation=None,  # Would be loaded from ledger
-                plan=None,  # Would be loaded from ledger
+                conversation=None,
+                plan=None,
                 inbox=[],
             ),
-            evidence={},
+            evidence=evidence,
             messages=[],
-            pending_tasks=[],
+            pending_tasks=pending_tasks,
             current_task=None,
-            outcomes={},
+            outcomes=outcomes,
             execution_status=execution_status,
             output=None,
         )
@@ -764,13 +838,13 @@ class Authority:
         )
 
     def reserve_dispatch(self, task_id: UUID, fence: OwnerFence) -> str:
-        """Reserve task dispatch budget."""
+        """Reserve task dispatch budget - read task from ledger, check prerequisites."""
         from querivue_agent.contracts.budgets import (
             ClockReading,
             ReservationRequest,
             CounterAmounts,
         )
-        from querivue_agent.runtime.budgets import check_reservation, create_initial_budget
+        from querivue_agent.runtime.budgets import check_reservation
 
         now = ClockReading(
             utc_timestamp=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
@@ -779,12 +853,42 @@ class Authority:
             trusted=True,
         )
 
-        # Get current budget from ledger
-        run = self._ops.get_run(str(fence.scope.run_id))
-        if run is None:
-            raise ValueError("run not found")
+        run_id = str(fence.scope.run_id)
 
-        current = create_initial_budget(fence.scope)
+        # Get current budget from ledger (latest snapshot)
+        budget_snapshot = self._ops.get_latest_budget_snapshot(run_id)
+        if budget_snapshot is None:
+            run = self._ops.get_run(run_id)
+            if run is None:
+                raise ValueError("run not found")
+            current = BudgetSnapshot.model_validate_json(run["budget_json"])
+        else:
+            current = BudgetSnapshot.model_validate_json(budget_snapshot["budget_json"])
+
+        # Read task from ledger and check prerequisites
+        tasks = self._ops.get_tasks_for_run(run_id)
+        task = None
+        for t in tasks:
+            if t["task_id"] == str(task_id):
+                task = t
+                break
+
+        if task is None:
+            raise ValueError(f"Task {task_id} not found for run {run_id}")
+
+        if task["status"] != "pending":
+            raise ValueError(f"Task {task_id} is not in pending status (current: {task['status']})")
+
+        # Parse task JSON to check prerequisites
+        import json
+        task_data = json.loads(task["task_json"])
+        prerequisites = task_data.get("prerequisites", [])
+
+        # Check all prerequisites are completed
+        for prereq_id in prerequisites:
+            prereq_task = next((t for t in tasks if t["task_id"] == prereq_id), None)
+            if prereq_task is None or prereq_task["status"] != "completed":
+                raise ValueError(f"Prerequisite task {prereq_id} not completed")
 
         reservation_request = ReservationRequest(
             request_id=str(task_id),
@@ -809,12 +913,11 @@ class Authority:
         )
 
         decision = check_reservation(current, reservation_request, now)
-        if not decision.granted:
+        if decision.status == "denied":
             raise ValueError(f"dispatch reservation denied: {decision.reason}")
 
         # Record the dispatch reservation
         reservation_id = str(uuid4())
-        self._ops.create_task(str(task_id), str(fence.scope.run_id), '{"status": "dispatched"}')
         self._ops.update_task_status(str(task_id), "dispatched")
 
         return reservation_id
@@ -879,3 +982,27 @@ class Authority:
         )
 
         return review_id
+
+    # --- New Authority methods for run reconstruction ---
+
+    def get_run_budget(self, run_id: UUID) -> BudgetSnapshot:
+        """Get BudgetSnapshot from latest RunBudgetSnapshot for a run."""
+        run_id_str = str(run_id)
+        budget_snapshot = self._ops.get_latest_budget_snapshot(run_id_str)
+        if budget_snapshot is None:
+            run = self._ops.get_run(run_id_str)
+            if run is None:
+                raise ValueError("run not found")
+            return BudgetSnapshot.model_validate_json(run["budget_json"])
+        return BudgetSnapshot.model_validate_json(budget_snapshot["budget_json"])
+
+    def get_tasks_for_run(self, run_id: UUID) -> list[dict]:
+        """Get all tasks for a run with their status."""
+        return self._ops.get_tasks_for_run(str(run_id))
+
+    def get_evidence_by_id(self, evidence_id: UUID) -> TabularEvidence | None:
+        """Get TabularEvidence from artifact store by evidence_id."""
+        evidence_data = self._ops.get_evidence_by_id(str(evidence_id))
+        if evidence_data is None:
+            return None
+        return TabularEvidence(**evidence_data)

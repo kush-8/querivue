@@ -1,0 +1,7 @@
+What is the total revenue by region?
+
+The question is ambiguous because:
+1. It doesn't specify which dataset to use
+2. It doesn't specify the time period
+3. It doesn't specify if it wants total revenue or average revenue per region
+4. It doesn't specify the currency

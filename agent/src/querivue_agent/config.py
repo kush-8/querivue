@@ -277,7 +277,7 @@ class CredentialReference(StrictRecord):
 class RouteConfig(StrictRecord):
     """Route configuration with transport, model, and capability metadata."""
     route_id: NonblankString
-    transport: Literal["openrouter", "ollama_cloud", "ollama"]
+    transport: Literal["openrouter"]
     remote_model_id: NonblankString
     base_url: NonblankString
     capabilities: list[NonblankString] = Field(default_factory=list)
@@ -290,9 +290,8 @@ class RouteConfig(StrictRecord):
     openrouter_provider_order: list[NonblankString] | None = None
     openrouter_provider_only: list[NonblankString] | None = None
     openrouter_disable_shared_capacity: bool = True
-    # Ollama Cloud specific
-    ollama_cloud_credential_refs: list[NonblankString] = Field(default_factory=list)
-
+    openrouter_credential_refs: list[NonblankString] = Field(default_factory=list)
+    
 
 class RoleRoutePolicy(StrictRecord):
     """Role-level routing policy with ordered route candidates."""

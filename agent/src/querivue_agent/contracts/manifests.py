@@ -117,7 +117,7 @@ class CostRate(StrictRecord):
 
 
 class ProviderIdentity(StrictRecord):
-    provider: Literal["openrouter", "ollama_cloud"]
+    provider: Literal["openrouter"]
     model_id: NonblankString
     endpoint: NonblankString
     route: NonblankString

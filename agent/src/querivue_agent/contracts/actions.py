@@ -1,13 +1,19 @@
 """Strict shape validation for planned analysis actions."""
 
-from typing import Annotated, Literal
+from typing import Annotated, Literal, TYPE_CHECKING
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_serializer,
+    model_validator,
+)
 
 from .content import (
     BlockID, ClarificationTarget, DraftBlock, validate_block_aggregate_limits,
 )
 from .values import CanonicalUUID, RuntimeUUID, TypedScalar, UnicodeString
+
+if TYPE_CHECKING:
+    from .tools import ExecuteQueryRequest, ExecutePythonRequest
 
 
 def _nonblank(value: str) -> str:
@@ -41,6 +47,12 @@ class AnalysisConstraints(_StrictModel):
     units: dict[NonblankString, NonblankString]
 
 
+# Runtime import so Pydantic resolves the "ExecuteQueryRequest"/"ExecutePythonRequest"
+# forward refs in SQLAction/PythonAction. Placed after AnalysisConstraints so the
+# actions->tools->evidence->actions cycle can resolve AnalysisConstraints.
+from .tools import ExecuteQueryRequest, ExecutePythonRequest  # noqa: E402,F401
+
+
 class _ActionRequest(_StrictModel):
     objective: NonblankString
     constraints: AnalysisConstraints
@@ -67,6 +79,17 @@ class SQLRequest(_ActionRequest):
 
 class SQLAction(SQLRequest):
     action_id: RuntimeUUID
+    # Optional so committed legacy payloads (no request) still validate; the live
+    # SQL path sets it and reads it off the model. Serialized away when unset so
+    # dumps stay byte-identical to the committed payloads (and inside containers).
+    request: "ExecuteQueryRequest | None" = None
+
+    @model_serializer(mode="wrap")
+    def _serialize_request(self, handler):
+        data = handler(self)
+        if self.request is None:
+            data.pop("request", None)
+        return data
 
 
 class PythonRequest(_ActionRequest):
@@ -84,6 +107,14 @@ class PythonRequest(_ActionRequest):
 
 class PythonAction(PythonRequest):
     action_id: RuntimeUUID
+    request: "ExecutePythonRequest | None" = None
+
+    @model_serializer(mode="wrap")
+    def _serialize_request(self, handler):
+        data = handler(self)
+        if self.request is None:
+            data.pop("request", None)
+        return data
 
 
 class AnswerRequest(_ActionRequest):
@@ -186,6 +217,14 @@ Action = Annotated[
 StrictPositiveSafeInteger = Annotated[
     int, Field(strict=True, ge=1, le=9007199254740991),
 ]
+
+
+class SQLActionPlan(_StrictModel):
+    actions: list[SQLAction] = Field(min_length=1)
+
+
+class PythonActionPlan(_StrictModel):
+    actions: list[PythonAction] = Field(min_length=1)
 
 
 class TaskPrerequisite(_StrictModel):

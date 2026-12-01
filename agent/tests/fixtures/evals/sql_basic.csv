@@ -1,0 +1,11 @@
+id,product,category,revenue,units_sold,region,date
+1,Laptop,Electronics,1200.00,5,North,2024-01-15
+2,Mouse,Electronics,25.00,50,North,2024-01-16
+3,Keyboard,Electronics,75.00,20,South,2024-01-17
+4,Monitor,Electronics,300.00,10,East,2024-01-18
+5,Desk,Furniture,450.00,8,West,2024-01-19
+6,Chair,Furniture,200.00,15,North,2024-01-20
+7,Phone,Electronics,800.00,12,South,2024-01-21
+8,Tablet,Electronics,500.00,7,East,2024-01-22
+9,Lamp,Furniture,80.00,25,West,2024-01-23
+10,Headphones,Electronics,150.00,30,North,2024-01-24

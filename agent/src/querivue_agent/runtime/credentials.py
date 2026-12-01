@@ -1,4 +1,4 @@
-"""Ollama Cloud credential pool management."""
+"""Credential pool management for multiple providers."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import asyncio
 import time
 from dataclasses import dataclass
 from typing import Any
+import threading
 
 
 @dataclass
@@ -22,14 +23,15 @@ class CredentialEntry:
     cooldown_until: float = 0.0
 
 
-class OllamaCredentialPool:
-    """Thread-safe credential pool for Ollama Cloud with priority selection and cooldowns."""
+class CredentialPool:
+    """Thread-safe credential pool with priority selection and cooldowns."""
 
     def __init__(self, credentials: list[CredentialEntry]) -> None:
         if not credentials:
             raise ValueError("At least one credential must be provided")
         self._credentials = credentials
         self._lock = asyncio.Lock()
+        self._sync_lock = threading.Lock()
         # Group-level cooldown tracking
         self._group_cooldowns: dict[str, float] = {}
 
@@ -67,7 +69,7 @@ class OllamaCredentialPool:
                         details.append(f"{c.credential_id}: key cooldown until {c.cooldown_until:.0f}")
                     elif now < self._group_cooldowns.get(c.quota_group, 0):
                         details.append(f"{c.credential_id}: group {c.quota_group} cooldown")
-                raise RuntimeError(f"No available Ollama Cloud credentials: {'; '.join(details)}")
+                raise RuntimeError(f"No available credentials: {'; '.join(details)}")
             return entry.credential_id, entry.api_key
 
     def acquire_sync(self) -> tuple[str, str]:
@@ -76,11 +78,6 @@ class OllamaCredentialPool:
         Returns (credential_id, api_key).
         Raises RuntimeError if no credentials available.
         """
-        import threading
-        # Use threading lock for sync access
-        if not hasattr(self, '_sync_lock'):
-            self._sync_lock = threading.Lock()
-
         with self._sync_lock:
             entry = self._select_healthy()
             if entry is None:
@@ -93,7 +90,7 @@ class OllamaCredentialPool:
                         details.append(f"{c.credential_id}: key cooldown until {c.cooldown_until:.0f}")
                     elif now < self._group_cooldowns.get(c.quota_group, 0):
                         details.append(f"{c.credential_id}: group {c.quota_group} cooldown")
-                raise RuntimeError(f"No available Ollama Cloud credentials: {'; '.join(details)}")
+                raise RuntimeError(f"No available credentials: {'; '.join(details)}")
             return entry.credential_id, entry.api_key
 
     async def record_success(self, credential_id: str) -> None:
@@ -183,3 +180,7 @@ class OllamaCredentialPool:
                     c.enabled = True
                     c.cooldown_until = 0.0
                     break
+
+
+# Alias for backward compatibility
+OllamaCredentialPool = CredentialPool

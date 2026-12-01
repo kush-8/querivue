@@ -1,7 +1,7 @@
 """Strict frozen-fixture and failure-inclusive evaluation records."""
 
 from decimal import Decimal, localcontext
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import Field, model_validator
 
@@ -412,6 +412,7 @@ class EvaluationReport(StrictRecord):
     forecast: CostForecast
     actual_build_manifest_ids: list[CanonicalUUID]
     generated_at: TimestampText
+    deepeval_supplementary: dict[str, Any] | None = None
 
     @model_validator(mode="after")
     def validate_report(self) -> "EvaluationReport":

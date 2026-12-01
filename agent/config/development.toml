@@ -157,3 +157,126 @@ intake = "0.00"
 action = "0.00"
 run = "0.00"
 suite = "0.00"
+
+# OpenRouter credentials (set actual API keys via environment variables)
+[credentials.openrouter-key-1]
+credential_id = "openrouter-key-1"
+env_var = "OPENROUTER_API_KEY_1"
+account_group = "openrouter"
+quota_group = "openrouter-primary"
+priority = 1
+enabled = true
+
+[credentials.openrouter-key-2]
+credential_id = "openrouter-key-2"
+env_var = "OPENROUTER_API_KEY_2"
+account_group = "openrouter"
+quota_group = "openrouter-primary"
+priority = 2
+enabled = true
+
+[credentials.openrouter-key-3]
+credential_id = "openrouter-key-3"
+env_var = "OPENROUTER_API_KEY_3"
+account_group = "openrouter"
+quota_group = "openrouter-primary"
+priority = 3
+enabled = true
+
+# Google AI Studio credentials (via OpenRouter BYOK)
+[credentials.google-ai-studio-key]
+credential_id = "google-ai-studio-key"
+env_var = "GOOGLE_AI_STUDIO_API_KEY"
+account_group = "openrouter"
+quota_group = "google-ai-studio"
+priority = 1
+enabled = true
+
+# NVIDIA credentials (via OpenRouter BYOK)
+[credentials.nvidia-key]
+credential_id = "nvidia-key"
+env_var = "NVIDIA_API_KEY"
+account_group = "openrouter"
+quota_group = "nvidia"
+priority = 1
+enabled = true
+
+# OpenRouter route using the credential pool (general OpenRouter models)
+[routes.openrouter-primary]
+route_id = "openrouter-primary"
+transport = "openrouter"
+remote_model_id = "google/gemini-2.0-flash-exp"
+base_url = "https://openrouter.ai/api/v1"
+capabilities = ["chat", "tools"]
+max_context_tokens = 128000
+input_token_limit = 100000
+output_token_limit = 100000
+privacy_verified = false
+spending_eligible = true
+openrouter_credential_refs = ["openrouter-key-1", "openrouter-key-2", "openrouter-key-3"]
+openrouter_provider_order = ["google", "anthropic", "meta"]
+openrouter_provider_only = []
+openrouter_disable_shared_capacity = true
+
+# Google AI Studio route via OpenRouter (Gemini models)
+[routes.google-ai-studio]
+route_id = "google-ai-studio"
+transport = "openrouter"
+remote_model_id = "google/gemini-2.5-flash"
+base_url = "https://openrouter.ai/api/v1"
+capabilities = ["chat", "tools"]
+max_context_tokens = 1048576
+input_token_limit = 1000000
+output_token_limit = 8192
+privacy_verified = false
+spending_eligible = true
+openrouter_credential_refs = ["google-ai-studio-key"]
+openrouter_provider_only = ["google"]
+openrouter_disable_shared_capacity = true
+
+# NVIDIA route via OpenRouter (Nemotron models)
+[routes.nvidia]
+route_id = "nvidia"
+transport = "openrouter"
+remote_model_id = "nvidia/nemotron-3-ultra"
+base_url = "https://openrouter.ai/api/v1"
+capabilities = ["chat", "tools"]
+max_context_tokens = 128000
+input_token_limit = 100000
+output_token_limit = 4096
+privacy_verified = false
+spending_eligible = true
+openrouter_credential_refs = ["nvidia-key"]
+openrouter_provider_only = ["nvidia"]
+openrouter_disable_shared_capacity = true
+
+# Model configurations using Google AI Studio (Gemini 2.5 Flash) for entry/clarification
+[models.entry]
+credential_env = "GOOGLE_AI_STUDIO_API_KEY"
+route_policy = { role = "entry", route_ids = ["google-ai-studio"], pinned_mode = true }
+
+[models.clarification]
+credential_env = "GOOGLE_AI_STUDIO_API_KEY"
+route_policy = { role = "clarification", route_ids = ["google-ai-studio"], pinned_mode = true }
+
+# Model configurations using Google AI Studio (Gemini 2.5 Pro) for supervisor/answer/reviewer
+[models.supervisor]
+credential_env = "GOOGLE_AI_STUDIO_API_KEY"
+route_policy = { role = "supervisor", route_ids = ["google-ai-studio"], pinned_mode = true }
+
+[models.answer]
+credential_env = "GOOGLE_AI_STUDIO_API_KEY"
+route_policy = { role = "answer", route_ids = ["google-ai-studio"], pinned_mode = true }
+
+[models.reviewer]
+credential_env = "GOOGLE_AI_STUDIO_API_KEY"
+route_policy = { role = "reviewer", route_ids = ["google-ai-studio"], pinned_mode = true }
+
+# Model configurations using NVIDIA (Nemotron 3 Ultra) for sql/python
+[models.sql]
+credential_env = "NVIDIA_API_KEY"
+route_policy = { role = "sql", route_ids = ["nvidia"], pinned_mode = true }
+
+[models.python]
+credential_env = "NVIDIA_API_KEY"
+route_policy = { role = "python", route_ids = ["nvidia"], pinned_mode = true }

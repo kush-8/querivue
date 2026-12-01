@@ -1,0 +1,25 @@
+{
+  "project_id": "00000000-0000-0000-0000-000000000001",
+  "chat_id": "00000000-0000-0000-0000-000000000002",
+  "run_id": "11111111-1111-4111-8111-111111111111",
+  "model_budget_usd": 0.01,
+  "dispatch_budget": 2,
+  "review_budget": 1,
+  "expected_denials": [
+    {
+      "reservation_type": "model",
+      "reason": "Model budget exhausted",
+      "attempted_amount": 0.02
+    },
+    {
+      "reservation_type": "dispatch",
+      "reason": "Dispatch budget exhausted",
+      "attempted_amount": 3
+    },
+    {
+      "reservation_type": "review",
+      "reason": "Review budget exhausted",
+      "attempted_amount": 2
+    }
+  ]
+}

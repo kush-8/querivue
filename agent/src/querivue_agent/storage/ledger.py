@@ -1091,3 +1091,38 @@ class LedgerOps:
         vals.append(attempt_id)
         with self._ledger.transaction() as conn:
             conn.execute(f"UPDATE preparation_attempts SET {', '.join(sets)} WHERE attempt_id = ?", vals)
+
+    # --- New methods for Authority hardening ---
+
+    def get_latest_budget_snapshot(self, run_id: str) -> dict | None:
+        """Get the latest budget snapshot for a run."""
+        with self._ledger.transaction() as conn:
+            row = conn.execute(
+                """SELECT * FROM budget_snapshots
+                   WHERE run_id = ?
+                   ORDER BY recorded_at DESC
+                   LIMIT 1""",
+                (run_id,)
+            ).fetchone()
+            return dict(row) if row else None
+
+    def get_tasks_for_run(self, run_id: str) -> list[dict]:
+        """Get all tasks for a run with their status."""
+        with self._ledger.transaction() as conn:
+            rows = conn.execute(
+                "SELECT * FROM tasks WHERE run_id = ? ORDER BY created_at",
+                (run_id,)
+            ).fetchall()
+            return [dict(row) for row in rows]
+
+    def get_evidence_by_id(self, evidence_id: str) -> dict | None:
+        """Get TabularEvidence from payloads by evidence_id."""
+        with self._ledger.transaction() as conn:
+            row = conn.execute(
+                "SELECT canonical_bytes FROM payloads WHERE payload_id = ? AND family = 'evidence'",
+                (evidence_id,)
+            ).fetchone()
+            if row:
+                import json
+                return json.loads(row["canonical_bytes"])
+            return None

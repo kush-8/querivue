@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 from dataclasses import dataclass
 from typing import Any, Literal
 from uuid import UUID, uuid4
@@ -45,6 +46,13 @@ class RunConfig:
     max_python_actions: int = 8
     max_review_passes: int = 2
     checkpoint_interval: int = 1  # checkpoint every N steps
+    project_id: str = ""
+    chat_id: str = ""
+    eligible_dataset_ids: list[str] = None
+
+    def __post_init__(self):
+        if self.eligible_dataset_ids is None:
+            object.__setattr__(self, 'eligible_dataset_ids', [])
 
 
 @dataclass(frozen=True)
@@ -80,7 +88,7 @@ async def _dispatch_node(state: RunState, context: WrapperContext) -> RunState:
         current_task=state.current_task,
         environment_manifest_id=UUID("00000000-0000-0000-0000-000000000000"),
         policy_version="1.0",
-        configuration_hash="config-v1",
+        configuration_hash=hashlib.sha256(b"config").hexdigest(),
         queue_revision=state.execution_status.get("queue_revision", 0),
         analysis_started=state.execution_status.get("analysis_started", False),
     )
@@ -169,14 +177,21 @@ def build_graph(
     # Create state graph
     graph = StateGraph(RunState)
 
-    # Add nodes
-    graph.add_node("admission", lambda s: _admission_node(s, context))
-    graph.add_node("supervisor", lambda s: _supervisor_node(s, context))
-    graph.add_node("dispatch", lambda s: _dispatch_node(s, context))
-    graph.add_node("execute", lambda s: _execute_node(s, context))
-    graph.add_node("answer", lambda s: _answer_node(s, context))
-    graph.add_node("review", lambda s: _review_node(s, context))
-    graph.add_node("finalize", lambda s: _finalize_node(s, context))
+    # Add nodes. The node fns are coroutine functions, so each registered node
+    # must itself be async; a sync lambda returning a coroutine makes ainvoke
+    # hand the un-awaited coroutine to the reducer (InvalidUpdateError).
+    def _async_node(node_fn):
+        async def _run(state: RunState) -> RunState:
+            return await node_fn(state, context)
+        return _run
+
+    graph.add_node("admission", _async_node(_admission_node))
+    graph.add_node("supervisor", _async_node(_supervisor_node))
+    graph.add_node("dispatch", _async_node(_dispatch_node))
+    graph.add_node("execute", _async_node(_execute_node))
+    graph.add_node("answer", _async_node(_answer_node))
+    graph.add_node("review", _async_node(_review_node))
+    graph.add_node("finalize", _async_node(_finalize_node))
 
     # Add edges
     graph.add_edge(START, "admission")

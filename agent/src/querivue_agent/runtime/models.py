@@ -11,14 +11,13 @@ from querivue_agent.contracts.manifests import ProviderIdentity, InferenceSettin
 from querivue_agent.runtime.prompts import PromptBundle, load_prompt_bundle_v3, RoleName, assemble_role_prompt
 from querivue_agent.providers.base import ModelProvider, ModelRequest, ModelResponse
 from querivue_agent.providers.openrouter import OpenRouterProvider
-from querivue_agent.providers.ollama_cloud import OllamaCloudProvider
-from querivue_agent.runtime.credentials import OllamaCredentialPool, CredentialEntry
+from querivue_agent.runtime.credentials import CredentialPool, CredentialEntry
 
 
 @dataclass(frozen=True)
 class ModelConfig:
     """Model configuration for a role."""
-    provider: Literal["openrouter", "ollama", "ollama_cloud"]
+    provider: Literal["openrouter"]
     model_id: str
     reasoning: Literal["minimal", "low", "medium", "high"] = "low"
     temperature: float = 0.0
@@ -37,7 +36,13 @@ class ModelGateway:
         self._providers: dict[str, ModelProvider] = {}
         self._prompt_bundle = load_prompt_bundle_v3()
         self._trace_recorder = trace_recorder
-        self._credential_pool: OllamaCredentialPool | None = None
+        self._credential_pools: dict[str, CredentialPool] = {}
+
+    def _get_credential_pool(self, route_id: str) -> CredentialPool:
+        """Get or create credential pool for a route."""
+        if route_id not in self._credential_pools:
+            self._credential_pools[route_id] = self._init_credential_pool(route_id)
+        return self._credential_pools[route_id]
 
     def _get_provider(self, route_id: str, model_id: str | None = None) -> ModelProvider:
         """Get or create a provider instance for a route."""
@@ -51,8 +56,14 @@ class ModelGateway:
 
         provider: ModelProvider
         if route.transport == "openrouter":
-            cred = self._config.route_credential(route_id) if hasattr(self._config, 'route_credential') else None
-            api_key = cred.get_secret_value() if cred else None
+            # Use route-specific credential pool for OpenRouter if configured
+            if route.openrouter_credential_refs:
+                credential_pool = self._get_credential_pool(route_id)
+                cred_id, api_key = credential_pool.acquire_sync()
+            else:
+                cred = self._config.route_credential(route_id) if hasattr(self._config, 'route_credential') else None
+                api_key = cred.get_secret_value() if cred else None
+                cred_id = None
             provider = OpenRouterProvider(
                 api_key=api_key,
                 base_url=route.base_url,
@@ -61,44 +72,41 @@ class ModelGateway:
                 provider_only=route.openrouter_provider_only,
                 disable_shared_capacity=route.openrouter_disable_shared_capacity,
             )
-        elif route.transport == "ollama_cloud":
-            # Initialize credential pool if needed
-            if self._credential_pool is None:
-                self._init_credential_pool()
-            if self._credential_pool is None:
-                raise RuntimeError("No Ollama Cloud credentials configured")
-            # Use synchronous acquire to avoid asyncio.run nesting issues and improve performance
-            cred_id, api_key = self._credential_pool.acquire_sync()
-            provider = OllamaCloudProvider(
-                api_key=api_key,
-                base_url=route.base_url,
-                model_id=model_id or route.remote_model_id,
-            )
-            # Store credential_id for error handling
-            provider._credential_id = cred_id  # type: ignore
-            provider._credential_pool = self._credential_pool  # type: ignore
+            # Store credential_id and pool for error handling
+            if cred_id is not None:
+                provider._credential_id = cred_id  # type: ignore
+                provider._credential_pool = credential_pool  # type: ignore
         else:
             raise ValueError(f"Unknown transport: {route.transport}")
 
         self._providers[cache_key] = provider
         return provider
 
-    def _init_credential_pool(self) -> None:
-        """Initialize the Ollama Cloud credential pool from config."""
+    def _init_credential_pool(self, route_id: str | None = None) -> CredentialPool:
+        """Initialize the credential pool for a specific route."""
         credentials = []
         for cred_id, cred_ref in self._config.credentials.items():
-            if cred_ref.quota_group.startswith("ollama"):
-                api_key = self._config.route_credential(cred_id)
-                if api_key:
-                    credentials.append(CredentialEntry(
-                        credential_id=cred_id,
-                        api_key=api_key.get_secret_value(),
-                        priority=cred_ref.priority,
-                        quota_group=cred_ref.quota_group,
-                        enabled=cred_ref.enabled,
-                    ))
-        if credentials:
-            self._credential_pool = OllamaCredentialPool(credentials)
+            # If route_id provided, filter by route's allowed credential refs
+            if route_id is not None:
+                route = self._config.routes.get(route_id)
+                if route is None:
+                    continue
+                # Check OpenRouter credential refs
+                if route.openrouter_credential_refs:
+                    if cred_id not in route.openrouter_credential_refs:
+                        continue
+            api_key = self._config.route_credential(cred_id)
+            if api_key:
+                credentials.append(CredentialEntry(
+                    credential_id=cred_id,
+                    api_key=api_key.get_secret_value(),
+                    priority=cred_ref.priority,
+                    quota_group=cred_ref.quota_group,
+                    enabled=cred_ref.enabled,
+                ))
+        if not credentials:
+            raise RuntimeError(f"No credentials configured for route: {route_id or 'global'}")
+        return CredentialPool(credentials)
 
     def _get_model_for_role(self, role: RoleName) -> tuple[ModelProvider, str, InferenceSettings]:
         """Get provider, model ID, and inference settings for a role."""
@@ -300,17 +308,7 @@ class ModelGateway:
                 )
             raise
 
-    async def _record_route_error(self, route_id: str, error: Exception) -> None:
-        """Record error for route-specific handling (e.g., Ollama credential pool)."""
-        route = self._config.routes.get(route_id)
-        if route and route.transport == "ollama_cloud" and self._credential_pool:
-            # Find credential ID for this route
-            for cred_id, cred_ref in self._config.credentials.items():
-                if cred_ref.quota_group.startswith("ollama"):
-                    status_code = getattr(error, 'response', {}).status_code if hasattr(error, 'response') else None
-                    await self._credential_pool.record_error(cred_id, status_code=status_code)
-                    break
-
+    
     async def close(self) -> None:
         """Close all provider connections."""
         for provider in self._providers.values():

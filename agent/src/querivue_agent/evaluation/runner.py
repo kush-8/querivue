@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import tempfile
 from datetime import datetime, UTC
 from pathlib import Path
@@ -39,6 +40,13 @@ from querivue_agent.ingestion.settings import (
     Sha256 as IngestionSha256,
 )
 from querivue_agent.contracts.catalog import SourceSelection, ColumnImportSettings as CatalogColumnImportSettings, DelimitedDialect, FileSource, WorksheetSource, SQLiteSource
+from querivue_agent.evaluation.deepeval_eval import (
+    DeepEvalConfig,
+    run_deepeval_on_agent_trajectories,
+    run_deepeval_on_specialist,
+    run_deepeval_integration,
+    merge_oracle_and_deepeval_results,
+)
 
 
 def load_manifest(manifest_path: Path) -> list[FixtureCase]:
@@ -289,6 +297,7 @@ async def run_suite(
     mode: str = "scripted",
     split: Split = "development",
     repetitions: int = 1,
+    deepeval_config: DeepEvalConfig | None = None,
 ) -> EvaluationReport:
     """Run complete evaluation suite and produce EvaluationReport.
 
@@ -299,6 +308,7 @@ async def run_suite(
         mode: "scripted" or "live"
         split: "development" or "held_out"
         repetitions: Number of repetitions per case
+        deepeval_config: Optional DeepEval configuration for LLM-judge evaluation
 
     Returns:
         EvaluationReport with all case results and aggregate metrics
@@ -414,6 +424,60 @@ async def run_suite(
             explanation=f"Gate {gate_id} {status}",
         ))
 
+    # Run DeepEval evaluation if configured and in live mode
+    deepeval_results = {}
+    if deepeval_config and deepeval_config.is_enabled() and mode == "live":
+        # Build baseline outputs for DeepEval
+        baseline_outputs = {}
+        for case_result in case_results:
+            if case_result.status == "completed" and case_result.oracle:
+                # Extract oracle findings as expected output representation
+                baseline_outputs[case_result.case_id] = json.dumps({
+                    "verdict": case_result.oracle.verdict,
+                    "findings": case_result.oracle.findings,
+                    "checked_obligations": case_result.oracle.checked_obligations,
+                })
+
+        # Convert fixture cases to dict format for DeepEval
+        fixture_dicts = [c.model_dump(mode="json") for c in cases]
+
+        # Run DeepEval on each specialist separately
+        specialist_names = ["sql", "python", "answer", "reviewer", "clarification"]
+        specialist_results = {}
+        for specialist_name in specialist_names:
+            # Would need specialist graph instances - using full graph for now
+            specialist_result = await run_deepeval_on_specialist(
+                specialist_name=specialist_name,
+                specialist_graph=None,  # Would be passed in real implementation
+                cases=fixture_dicts,
+                baseline_outputs=baseline_outputs,
+                config=deepeval_config,
+            )
+            specialist_results[specialist_name] = specialist_result
+
+        # Run DeepEval on full integration pipeline
+        integration_result = await run_deepeval_integration(
+            full_agent_graph=None,  # Would be passed in real implementation
+            cases=fixture_dicts,
+            baseline_outputs=baseline_outputs,
+            config=deepeval_config,
+        )
+
+        # Run DeepEval on agent trajectories (general)
+        trajectory_results = await run_deepeval_on_agent_trajectories(
+            agent_graph=None,  # Would be passed in real implementation
+            cases=fixture_dicts,
+            baseline_outputs=baseline_outputs,
+            config=deepeval_config,
+        )
+
+        # Combine all DeepEval results
+        deepeval_results = {
+            "specialists": specialist_results,
+            "integration": integration_result,
+            "trajectories": trajectory_results,
+        }
+
     # Compute aggregate metrics
     metrics = _compute_metrics(case_results, split)
 
@@ -422,6 +486,21 @@ async def run_suite(
 
     # Build forecast
     forecast = _build_forecast(cases, split)
+
+    # Merge oracle and DeepEval results if available
+    merged_results = {}
+    if deepeval_results:
+        for case_result in case_results:
+            if case_result.oracle:
+                merged = merge_oracle_and_deepeval_results(
+                    {
+                        "verdict": case_result.oracle.verdict,
+                        "complete": case_result.oracle.complete,
+                        "findings": case_result.oracle.findings,
+                    },
+                    deepeval_results,
+                )
+                merged_results[case_result.case_id] = merged
 
     # Generate report
     report = EvaluationReport(
@@ -441,6 +520,7 @@ async def run_suite(
         forecast=forecast,
         actual_build_manifest_ids=[],
         generated_at=TimestampText(datetime.now(UTC).isoformat().replace("+00:00", "Z")),
+        deepeval_supplementary=merged_results if merged_results else None,
     )
 
     # Write report
@@ -489,8 +569,307 @@ async def _run_live_case(
     work_dir: Path,
 ) -> dict[str, Any]:
     """Run a case in live mode (actual system execution)."""
-    # Placeholder - would run actual system
-    return await _run_scripted_case(case, baseline, work_dir)
+    import tempfile
+    from uuid import UUID, uuid4
+    from pathlib import Path
+
+    from querivue_agent.graph import build_graph, RunConfig
+    from querivue_agent.runtime.authority import Authority
+    from querivue_agent.storage.ledger import Ledger, LedgerOps
+    from querivue_agent.runtime.checkpoints import RedisCheckpointSaver
+    from querivue_agent.runtime.redis_projection import create_redis_projection
+    from querivue_agent.runtime.models import ModelGateway
+    from querivue_agent.runtime.trace import create_trace_recorder
+    from querivue_agent.storage.artifacts import create_artifact_store
+    from querivue_agent.contracts.common import Scope
+    from querivue_agent.contracts.budgets import BudgetSnapshot
+    from querivue_agent.contracts.records import AdmissionReceipt, OwnerFence
+    from querivue_agent.runtime.graph_state import create_initial_run_state
+    from querivue_agent.config import RunConfig as ConfigRunConfig
+
+    # Create temporary directories for this run
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp_path = Path(tmpdir)
+        ledger_path = tmp_path / "eval_ledger.db"
+        artifact_dir = tmp_path / "artifacts"
+        artifact_dir.mkdir(parents=True, exist_ok=True)
+
+        # Initialize ledger
+        ledger = Ledger.open(ledger_path)
+        try:
+            authority = Authority(ledger)
+
+            # Create a test scope and project
+            scope = authority.initialize_scope(tmp_path)
+
+            # Create chat for this run
+            chat_id = str(uuid4())
+            authority._ops.create_chat(chat_id, scope.project_id)
+
+            # Create run
+            run_id = str(uuid4())
+            eligible_dataset_ids = []
+            for source in case.sources:
+                eligible_dataset_ids.append(str(source.dataset_id))
+
+            # Create minimal config for evaluation
+            config = ConfigRunConfig(
+                schema_version=1,
+                environment=EnvironmentManifest(
+                    manifest_id="00000000-0000-0000-0000-000000000000",
+                    version=1,
+                    region="eval",
+                    artifacts_root=str(artifact_dir),
+                    redis_url="redis://localhost:6379/0",
+                    models={},
+                    routes={},
+                    credentials={},
+                    limits=RunLimits(
+                        active_seconds=300,
+                        hard_wall_seconds=600,
+                        input_tokens=100000,
+                        output_tokens=50000,
+                        pending_tasks=4,
+                        actions_per_task=2,
+                        concurrent_actions=1,
+                        dispatch_attempts=3,
+                        review_passes=2,
+                        clarification_slots=2,
+                        deliberate_retries_per_action=1,
+                    ),
+                    spend_caps=SpendCaps(
+                        operator="100.00",
+                        project="100.00",
+                        intake="10.00",
+                        action="10.00",
+                        run="50.00",
+                        suite="200.00",
+                    ),
+                    policy_version="1.0",
+                    configuration_hash="eval-config-v1",
+                ),
+                project_id=scope.project_id,
+                chat_id=chat_id,
+                run_id=run_id,
+            )
+
+            # Create model gateway
+            model_gateway = ModelGateway(config)
+
+            # Create trace recorder (no-op for evaluation)
+            trace_recorder = create_trace_recorder(enabled=False)
+
+            # Create artifact store
+            artifact_store = create_artifact_store(artifact_dir)
+
+            # Create checkpointer (in-memory for evaluation)
+            # Use a simple in-memory checkpointer for evaluation
+            from langgraph.checkpoint.memory import MemorySaver
+            checkpointer = MemorySaver()
+
+            # Build the agent graph
+            graph_config = RunConfig(
+                max_iterations=20,
+                max_sql_actions=8,
+                max_python_actions=8,
+                max_review_passes=2,
+                checkpoint_interval=1,
+                project_id=scope.project_id,
+                chat_id=chat_id,
+                eligible_dataset_ids=eligible_dataset_ids,
+            )
+
+            compiled_graph = build_graph(
+                authority=authority,
+                model_gateway=model_gateway,
+                trace_recorder=trace_recorder,
+                artifact_store=artifact_store,
+                checkpointer=checkpointer,
+                config=graph_config,
+            )
+
+            # Create admission receipt
+            admission_receipt = AdmissionReceipt(
+                run_id=run_id,
+                project_id=scope.project_id,
+                chat_id=chat_id,
+                scope=Scope(
+                    project_id=scope.project_id,
+                    chat_id=chat_id,
+                    run_id=run_id,
+                    eligible_dataset_ids=eligible_dataset_ids,
+                ),
+                admitted=True,
+                reason="evaluation",
+            )
+
+            fence = OwnerFence(
+                owner_id=chat_id,
+                generation=1,
+                scope=Scope(
+                    project_id=scope.project_id,
+                    chat_id=chat_id,
+                    run_id=run_id,
+                    eligible_dataset_ids=eligible_dataset_ids,
+                ),
+            )
+
+            budget = BudgetSnapshot(
+                run_id=run_id,
+                project_id=scope.project_id,
+                counters={},
+                revision=0,
+            )
+
+            deadline = "2099-12-31T23:59:59Z"
+
+            # Create initial run state
+            initial_state = create_initial_run_state(
+                run_id=run_id,
+                project_id=scope.project_id,
+                chat_id=chat_id,
+                question=case.original_question,
+                eligible_dataset_ids=[UUID(d) for d in eligible_dataset_ids],
+                admission_receipt=admission_receipt,
+                fence=fence,
+                budget=budget,
+                deadline=deadline,
+            )
+
+            # Add source data to the ledger for the evaluation
+            from querivue_agent.ingestion.inspection import inspect_upload
+            from querivue_agent.ingestion.preparation import prepare_dataset, PreparationResult
+            from querivue_agent.ingestion.settings import ImportSettings, SourceDescriptor, ColumnImportSettings, TableImportSettings, ImportFormat, PreparationAttempt, Sha256
+            from querivue_agent.contracts.catalog import SourceSelection, ColumnImportSettings as CatalogColumnImportSettings, DelimitedDialect, FileSource, WorksheetSource, SQLiteSource
+
+            # Prepare datasets
+            for source in case.sources:
+                fixture_path = Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "evals" / source.filename
+                if not fixture_path.exists():
+                    fixture_path = Path.cwd() / "tests" / "fixtures" / "evals" / source.filename
+
+                if fixture_path.exists():
+                    # Inspect the upload
+                    inspection = inspect_upload(
+                        source_bytes=fixture_path.read_bytes(),
+                        filename=source.filename,
+                        settings=source.settings,
+                    )
+
+                    # Store dataset in ledger
+                    dataset_id = str(source.dataset_id)
+                    authority._ops.create_dataset(
+                        dataset_id=dataset_id,
+                        project_id=scope.project_id,
+                        upload_ref=str(source.source_bytes.artifact_id),
+                        upload_hash=str(source.upload_hash),
+                    )
+
+                    # Create snapshot
+                    snapshot_id = str(uuid4())
+                    authority._ops.create_dataset_snapshot(
+                        snapshot_id=snapshot_id,
+                        dataset_id=dataset_id,
+                        catalog_json=inspection.catalog.model_dump_json(),
+                    )
+
+                    # Prepare dataset
+                    prep_result = prepare_dataset(
+                        inspection=inspection,
+                        settings=source.settings,
+                        artifact_store=artifact_store,
+                        run_id=run_id,
+                    )
+
+                    # Update snapshot with prepared data
+                    authority._ops.update_snapshot_prepared(
+                        snapshot_id=snapshot_id,
+                        prepared_ref=str(prep_result.prepared_ref),
+                        prepared_hash=str(prep_result.prepared_hash),
+                        publication_ref=str(prep_result.publication_ref),
+                    )
+
+            # Run the graph
+            thread_config = {"configurable": {"thread_id": run_id}}
+            final_state = None
+
+            async for event in compiled_graph.astream(initial_state, thread_config, stream_mode="values"):
+                final_state = event
+
+            # Extract results from final state
+            if final_state is None:
+                return {
+                    "obligations": {},
+                    "route": "withhold",
+                    "input_tokens": 0,
+                    "output_tokens": 0,
+                    "active_ms": 0,
+                    "wall_ms": 0,
+                    "cost_model": "0",
+                    "cost_judge": "0",
+                    "cost_sandbox": "0",
+                    "cost_storage": "0",
+                    "cost_validator": "0",
+                    "cost_total": "0",
+                    "events": ["no_state"],
+                    "published": False,
+                }
+
+            # Extract obligations from final output
+            obligations = {}
+            if final_state.output:
+                for key, value in final_state.output.items():
+                    obligations[key] = value
+
+            # Extract route
+            route = final_state.execution_status.get("final_route", "analysis")
+
+            # Extract costs from budget
+            cost_model = "0"
+            cost_judge = "0"
+            cost_sandbox = "0"
+            cost_storage = "0"
+            cost_validator = "0"
+            cost_total = "0"
+
+            if final_state.budget and final_state.budget.counters:
+                counters = final_state.budget.counters
+                if "model_usd" in counters:
+                    cost_model = str(counters["model_usd"])
+                if "judge_usd" in counters:
+                    cost_judge = str(counters["judge_usd"])
+                if "sandbox_usd" in counters:
+                    cost_sandbox = str(counters["sandbox_usd"])
+                if "storage_usd" in counters:
+                    cost_storage = str(counters["storage_usd"])
+                if "validator_usd" in counters:
+                    cost_validator = str(counters["validator_usd"])
+                cost_total = str(sum(
+                    Decimal(v) for k, v in counters.items()
+                    if k.endswith("_usd")
+                ))
+
+            # Determine if published
+            published = final_state.execution_status.get("published", False)
+
+            return {
+                "obligations": obligations,
+                "route": route,
+                "input_tokens": final_state.execution_status.get("input_tokens", 0),
+                "output_tokens": final_state.execution_status.get("output_tokens", 0),
+                "active_ms": final_state.execution_status.get("active_ms", 0),
+                "wall_ms": final_state.execution_status.get("wall_ms", 0),
+                "cost_model": cost_model,
+                "cost_judge": cost_judge,
+                "cost_sandbox": cost_sandbox,
+                "cost_storage": cost_storage,
+                "cost_validator": cost_validator,
+                "cost_total": cost_total,
+                "events": final_state.execution_status.get("events", ["completed"]),
+                "published": published,
+            }
+        finally:
+            ledger.close()
 
 
 def _determine_terminal_class(
