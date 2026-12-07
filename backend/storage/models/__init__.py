@@ -9,6 +9,7 @@ from .execution import (
     OperationIncarnation, RetirementRecord, Task, TaskPrerequisite,
 )
 from .inference import Draft, LogicalInvocation, ModelCompletion, PhysicalRequest, Review
+from .operations import CleanupIntent, DeliveryRecord
 from .publication import AcceptedReply, ClarificationWait, FinalCandidate, Publication
 
 __all__ = [
@@ -19,11 +20,13 @@ __all__ = [
     "CatalogTable",
     "Chat",
     "ChatVisibility",
+    "CleanupIntent",
     "ClarificationWait",
     "ContentRecord",
     "Dataset",
     "DatasetAttempt",
     "DatasetSnapshot",
+    "DeliveryRecord",
     "Draft",
     "ExecutionOperation",
     "ExecutionOutcome",

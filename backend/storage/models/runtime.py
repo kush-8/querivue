@@ -137,6 +137,15 @@ class Run(UUIDModel):
     updated_at = models.DateTimeField(auto_now=True)
     analysis_started = models.BooleanField(default=False)
     generated_content_revoked = models.BooleanField(default=False)
+    active_task = models.ForeignKey(
+        "Task", on_delete=models.PROTECT, related_name="+", null=True, blank=True
+    )
+    final_candidate = models.ForeignKey(
+        "FinalCandidate", on_delete=models.PROTECT, related_name="+", null=True, blank=True
+    )
+    clarification_wait = models.ForeignKey(
+        "ClarificationWait", on_delete=models.PROTECT, related_name="+", null=True, blank=True
+    )
 
     class Meta:
         constraints = [

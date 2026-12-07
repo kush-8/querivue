@@ -49,7 +49,7 @@ class Action(RunOwnedModel):
             models.UniqueConstraint(fields=("project", "chat", "run", "id"), name="action_owner_identity"),
             models.UniqueConstraint(fields=("project", "chat", "run", "task", "id"), name="action_task_identity"),
             models.UniqueConstraint(fields=("task", "ordinal"), name="action_task_ordinal_unique"),
-            models.CheckConstraint(condition=Q(type__in=("sql", "python", "answer", "clarify", "direct")), name="action_type_valid"),
+            models.CheckConstraint(condition=Q(type__in=("sql", "python", "answer", "clarify", "direct_answer")), name="action_type_valid"),
             models.CheckConstraint(condition=Q(ordinal__range=(0, SAFE_COUNT_MAX)) & Q(revision__range=(0, SAFE_COUNT_MAX)), name="action_counters_safe"),
             models.CheckConstraint(condition=Q(current_attempt__range=(1, SAFE_COUNT_MAX)) & Q(execution_generation__range=(1, SAFE_COUNT_MAX)), name="action_attempt_generation_positive"),
         ]
@@ -66,6 +66,7 @@ class ActionAttempt(RunOwnedModel):
 
     class Meta:
         constraints = [
+            models.UniqueConstraint(fields=("project", "chat", "run", "id"), name="attempt_owner_identity"),
             models.UniqueConstraint(fields=("project", "chat", "run", "task", "action", "id"), name="attempt_mapping_identity"),
             models.UniqueConstraint(fields=("action", "attempt", "execution_generation"), name="attempt_number_generation_unique"),
             models.CheckConstraint(condition=Q(attempt__range=(1, SAFE_COUNT_MAX)) & Q(execution_generation__range=(1, SAFE_COUNT_MAX)), name="attempt_numbers_positive"),
@@ -80,12 +81,13 @@ class ActionOutcome(RunOwnedModel):
         constraints = [models.UniqueConstraint(fields=("project", "chat", "run", "attempt", "id"), name="action_outcome_owner_identity")]
 
 
-class TaskPrerequisite(UUIDModel):
+class TaskPrerequisite(RunOwnedModel):
     task = models.ForeignKey(Task, on_delete=models.PROTECT, related_name="prerequisites")
     required_attempt = models.ForeignKey(ActionAttempt, on_delete=models.PROTECT, related_name="dependent_tasks")
 
     class Meta:
         constraints = [
+            models.UniqueConstraint(fields=("project", "chat", "run", "task", "required_attempt", "id"), name="task_prerequisite_identity"),
             models.UniqueConstraint(fields=("task", "required_attempt"), name="task_prerequisite_unique"),
         ]
 
@@ -101,6 +103,7 @@ class ExecutionOperation(RunOwnedModel):
 
     class Meta:
         constraints = [
+            models.UniqueConstraint(fields=("project", "chat", "run", "id"), name="operation_owner_identity"),
             models.UniqueConstraint(fields=("project", "chat", "run", "action_attempt", "id"), name="operation_mapping_identity"),
             models.UniqueConstraint(fields=("run", "invocation_key"), name="operation_invocation_key_unique"),
             models.CheckConstraint(condition=Q(kind__in=("sql_query", "python_code")), name="operation_kind_valid"),
@@ -117,6 +120,7 @@ class OperationIncarnation(RunOwnedModel):
 
     class Meta:
         constraints = [
+            models.UniqueConstraint(fields=("project", "chat", "run", "id"), name="incarnation_mapping_identity"),
             models.UniqueConstraint(fields=("project", "chat", "run", "operation", "id"), name="incarnation_owner_identity"),
             models.UniqueConstraint(fields=("operation", "ordinal"), name="incarnation_operation_ordinal_unique"),
             models.CheckConstraint(condition=Q(ordinal__range=(1, SAFE_COUNT_MAX)) & Q(execution_generation__range=(1, SAFE_COUNT_MAX)), name="incarnation_numbers_positive"),

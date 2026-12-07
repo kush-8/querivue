@@ -22,7 +22,9 @@ class LogicalInvocation(UUIDModel):
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=("project", "chat", "run", "intake", "id"), name="logical_owner_identity"),
+            models.UniqueConstraint(fields=("project", "chat", "id"), name="logical_chat_identity"),
+            models.UniqueConstraint(fields=("project", "chat", "run", "id"), name="logical_run_identity"),
+            models.UniqueConstraint(fields=("project", "chat", "intake", "id"), name="logical_intake_identity"),
             models.UniqueConstraint(fields=("run", "invocation_key"), condition=Q(run__isnull=False), name="logical_run_key_unique"),
             models.UniqueConstraint(fields=("intake", "invocation_key"), condition=Q(intake__isnull=False), name="logical_intake_key_unique"),
             models.CheckConstraint(condition=(Q(run__isnull=False, intake__isnull=True) | Q(run__isnull=True, intake__isnull=False)), name="logical_exactly_one_scope"),
@@ -48,7 +50,8 @@ class PhysicalRequest(UUIDModel):
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=("project", "chat", "run", "intake", "invocation", "id"), name="physical_owner_identity"),
+            models.UniqueConstraint(fields=("project", "chat", "id"), name="physical_chat_identity"),
+            models.UniqueConstraint(fields=("invocation", "id"), name="physical_invocation_identity"),
             models.UniqueConstraint(fields=("invocation", "physical_ordinal"), name="physical_invocation_ordinal_unique"),
             models.UniqueConstraint(fields=("invocation", "request_key"), name="physical_invocation_key_unique"),
             models.CheckConstraint(condition=Q(status__in=("reserved", "dispatched", "completed", "incomplete", "unknown", "failed")), name="physical_status_valid"),
@@ -70,9 +73,9 @@ class ModelCompletion(UUIDModel):
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=("project", "chat", "run", "intake", "invocation", "physical_request", "id"), name="completion_owner_identity"),
             models.CheckConstraint(condition=Q(status__in=("completed", "incomplete", "unknown", "failed")), name="completion_status_valid"),
             models.CheckConstraint(condition=(Q(status="completed", content_record__isnull=False) | ~Q(status="completed")), name="completed_has_content"),
+            models.CheckConstraint(condition=(Q(run__isnull=False, intake__isnull=True) | Q(run__isnull=True, intake__isnull=False)), name="completion_exactly_one_scope"),
         ]
 
 

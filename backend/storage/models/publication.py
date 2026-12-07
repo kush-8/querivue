@@ -56,11 +56,11 @@ class FinalCandidate(RunOwnedModel):
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=("project", "chat", "run", "id"), name="candidate_owner_identity"),
-            models.UniqueConstraint(fields=("run", "id", "kind"), name="candidate_kind_identity"),
-            models.UniqueConstraint(fields=("run", "id", "review"), name="candidate_review_identity"),
+            models.UniqueConstraint(fields=("project", "chat", "run", "id", "kind"), name="candidate_kind_binding_identity"),
+            models.UniqueConstraint(fields=("project", "chat", "run", "id", "review"), name="candidate_review_binding_identity"),
             models.CheckConstraint(condition=Q(kind__in=("reviewed", "direct")), name="candidate_kind_valid"),
             models.CheckConstraint(condition=Q(completeness__in=("complete", "partial")), name="candidate_completeness_valid"),
-            models.CheckConstraint(condition=(Q(kind="reviewed", draft__isnull=False, review__isnull=False, approval_verdict="approved") | Q(kind="direct", draft__isnull=True, review__isnull=True, approval_verdict__isnull=True, completeness="complete")), name="candidate_kind_binding_valid"),
+            models.CheckConstraint(condition=(Q(kind="reviewed", draft__isnull=False, review__isnull=False, approval_verdict__isnull=False, approval_verdict="approved") | Q(kind="direct", draft__isnull=True, review__isnull=True, approval_verdict__isnull=True, completeness="complete")), name="candidate_kind_binding_valid"),
             models.CheckConstraint(condition=Q(valid_until__gt=F("created_at")), name="candidate_validity_after_created"),
         ]
 
