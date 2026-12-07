@@ -1116,7 +1116,6 @@ class LedgerOps:
             return [dict(row) for row in rows]
 
     def get_evidence_by_id(self, evidence_id: str) -> dict | None:
-        """Get TabularEvidence from payloads by evidence_id."""
         with self._ledger.transaction() as conn:
             row = conn.execute(
                 "SELECT canonical_bytes FROM payloads WHERE payload_id = ? AND family = 'evidence'",
@@ -1126,3 +1125,20 @@ class LedgerOps:
                 import json
                 return json.loads(row["canonical_bytes"])
             return None
+
+    def get_admission_by_run(self, run_id: str) -> dict | None:
+        """Get admission_receipts row by run_id."""
+        with self._ledger.transaction() as conn:
+            row = conn.execute(
+                "SELECT * FROM admission_receipts WHERE run_id = ?", (run_id,)
+            ).fetchone()
+            return dict(row) if row else None
+
+    def get_resume_receipts(self, run_id: str) -> list[dict]:
+        """Get all resume_receipts for a run, ordered by accepted_at."""
+        with self._ledger.transaction() as conn:
+            rows = conn.execute(
+                "SELECT * FROM resume_receipts WHERE run_id = ? ORDER BY accepted_at",
+                (run_id,)
+            ).fetchall()
+            return [dict(row) for row in rows]

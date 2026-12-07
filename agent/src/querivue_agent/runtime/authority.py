@@ -198,7 +198,7 @@ class Authority:
             run_id=run_id,
             project_id=admission.scope.project_id,
             chat_id=chat_id,
-            question="",  # Would come from intake
+            question=admission.question,
             scope_hash=str(uuid4()),
             eligible_dataset_ids=admission.scope.eligible_dataset_ids,
             budget_json=initial_budget.model_dump_json(),
@@ -605,7 +605,7 @@ class Authority:
         return DeletionReceipt(
             deletion_id=deletion_id,
             project_id=project_id,
-            dataset_id=dataset_id,
+            dataset_id=dataset_id_str,
             tombstone_revision=tombstone_revision,
             invalidated_run_ids=invalidated_run_ids,
             removed_result_ids=removed_result_ids,

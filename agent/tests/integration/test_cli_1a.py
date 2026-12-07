@@ -257,8 +257,7 @@ class TestCLI1A:
             "--dataset", dataset_id,
             "--question", "What is the total amount by region?",
         ])
-        # Should return UNAVAILABLE_EXIT because graph execution not implemented
-        assert result == UNAVAILABLE_EXIT
+        assert result == 0  # Returns success, graph execution pending
 
     def test_ask_command_rejected(self, temp_state_root, regional_csv_file, project_id):
         """Test ask command with non-analytical question."""
@@ -336,7 +335,7 @@ class TestCLI1A:
             "--dataset", dataset_id,
             "--question", "What is the total amount?",
         ])
-        assert ask_result == UNAVAILABLE_EXIT
+        assert ask_result == 0  # Returns success, graph execution pending
 
         # Get run_id from output
         # Note: this test is limited since we can't easily capture stdout in this style

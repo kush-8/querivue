@@ -270,6 +270,7 @@ def admission(*, target: dict | None = None) -> dict:
         "target": target or {"kind": "new_run", "run_id": uid(3)},
         "fence": fence(entry["scope"], kind="intake", subject_id=intake_id),
         "accepted_at": T0,
+        "question": "What is being asked?",
     }
 
 

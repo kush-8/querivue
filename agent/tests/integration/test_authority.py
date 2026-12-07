@@ -203,6 +203,7 @@ def test_admit_intake(authority: Authority, ops: LedgerOps) -> None:
             lease_expires_at="2099-12-31T23:59:59.999999Z",
         ),
         accepted_at=_now_iso(),
+        question="What is being asked?",
     )
 
     receipt = authority.admit(admission)

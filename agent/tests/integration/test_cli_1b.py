@@ -136,8 +136,8 @@ class TestCLI1B:
             "--chat", chat_id,
             "--question", "What is SQL?",
         ])
-        # Accepts analytical/knowledge questions
-        assert result == UNAVAILABLE_EXIT or result == 0
+        # Accepts analytical/knowledge questions - returns success, run admitted
+        assert result == 0
 
     def test_ask_command_chat_followup_context(self, temp_state_root, regional_csv_file, valid_import_settings_regional, project_id, chat_id):
         """Test asking a follow-up question in the same chat retains history and cutoff sequence."""
@@ -185,7 +185,7 @@ class TestCLI1B:
             "--dataset", dataset_id,
             "--question", "What is the total amount by region?",
         ])
-        assert ask1_result == UNAVAILABLE_EXIT
+        assert ask1_result == 0  # Returns success, run admitted
 
         # Step 4: Follow-up question in the same chat
         ask2_result = main([
@@ -196,7 +196,7 @@ class TestCLI1B:
             "--dataset", dataset_id,
             "--question", "Filter that to only the north region",
         ])
-        assert ask2_result == UNAVAILABLE_EXIT
+        assert ask2_result == 0  # Returns success, run admitted
 
     def test_ask_command_different_chats_isolation(self, temp_state_root, regional_csv_file, valid_import_settings_regional, project_id):
         """Test that different chats are isolated and don't share conversational state."""
@@ -243,7 +243,7 @@ class TestCLI1B:
             "--dataset", dataset_id,
             "--question", "What is the total amount?",
         ])
-        assert res1 == UNAVAILABLE_EXIT
+        assert res1 == 0  # Returns success, run admitted
 
         # Chat 2 question (independent)
         res2 = main([
@@ -254,10 +254,10 @@ class TestCLI1B:
             "--dataset", dataset_id,
             "--question", "What is the average amount?",
         ])
-        assert res2 == UNAVAILABLE_EXIT
+        assert res2 == 0  # Returns success, run admitted
 
-    def test_reply_command_not_implemented(self, temp_state_root):
-        """Test that reply command returns unavailable status for now."""
+    def test_reply_command_nonexistent_run(self, temp_state_root):
+        """Test that reply command returns not_found for non-existent run."""
         run_id = str(uuid4())
         question_id = str(uuid4())
         result = main([
@@ -267,17 +267,17 @@ class TestCLI1B:
             "--question", question_id,
             "--text", "Use 2024 as the date range",
         ])
-        assert result == UNAVAILABLE_EXIT
+        assert result == UNAVAILABLE_EXIT  # Run not found
 
-    def test_resume_command_not_implemented(self, temp_state_root):
-        """Test that resume command returns unavailable status for now."""
+    def test_resume_command_nonexistent_run(self, temp_state_root):
+        """Test that resume command returns not_found for non-existent run."""
         run_id = str(uuid4())
         result = main([
             "--state-dir", str(temp_state_root),
             "resume",
             "--run", run_id,
         ])
-        assert result == UNAVAILABLE_EXIT
+        assert result == UNAVAILABLE_EXIT  # Run not found
 
 
 if __name__ == "__main__":

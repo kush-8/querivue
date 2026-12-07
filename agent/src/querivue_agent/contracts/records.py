@@ -240,6 +240,7 @@ class IntakeAdmission(StrictRecord):
     target: AdmissionTarget
     fence: OwnerFence
     accepted_at: TimestampText
+    question: str
 
     @model_validator(mode="after")
     def validate_admission(self) -> "IntakeAdmission":

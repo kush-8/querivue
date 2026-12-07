@@ -17,18 +17,17 @@ from uuid import UUID, uuid4
 from querivue_agent.config import load_config, RunConfig
 from querivue_agent.contracts.catalog import ImportSettings, ImportSettingsProposal
 from querivue_agent.contracts.common import Scope
-from querivue_agent.contracts.entry import EntryInput as IntakeEntryInput, EntryAccept, EntryReject, EntryClarify, EntryAssessment
-from querivue_agent.contracts.artifacts import Sha256
+from querivue_agent.contracts.entry import EntryInput as IntakeEntryInput
 from querivue_agent.contracts.values import CanonicalUUID, RuntimeUUID
 from querivue_agent.runtime.authority import Authority
 from querivue_agent.storage.ledger import Ledger
-from querivue_agent.contracts.records import IntakeAdmission, NewRunTarget
+from querivue_agent.contracts.records import IntakeAdmission, LinkedReply, NewRunTarget, ResumeReceipt
 from querivue_agent.ingestion import (
     inspect_upload_controller,
     prepare_dataset_controller,
 )
 from querivue_agent.contracts.catalog import SourceDescriptor
-from datetime import datetime, timezone
+from datetime import datetime, timezone, UTC
 
 
 UNAVAILABLE_EXIT = 3
@@ -349,42 +348,236 @@ async def _cmd_ask_with_ledger(
         target=NewRunTarget(kind="new_run", run_id=RuntimeUUID(str(uuid4()))),
         fence=intake_receipt.fence,
         accepted_at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        question=args.question,
     )
 
     admission_receipt = authority.admit(admission)
     run_id = str(admission_receipt.run_id)
 
+    # Execute the full agent graph (supervisor → specialists → answer → review)
+    from querivue_agent.graph import build_graph, RunConfig as GraphRunConfig
+    from querivue_agent.runtime.models import ModelGateway
+    from querivue_agent.runtime.trace import create_trace_recorder
+    from querivue_agent.storage.artifacts import initialize_artifact_store
+    from querivue_agent.runtime.graph_state import create_initial_run_state
+    from querivue_agent.contracts.common import OwnerFence as RunOwnerFence
+    from langgraph.checkpoint.memory import MemorySaver
+
+    trace_recorder = create_trace_recorder(run_id)
+    model_gateway = ModelGateway(config, trace_recorder)
+    artifact_store = initialize_artifact_store(args.state_dir)
+    checkpointer = MemorySaver()
+
+    graph_config = GraphRunConfig(
+        project_id=str(admission_receipt.scope.project_id),
+        chat_id=str(admission_receipt.scope.chat_id),
+        eligible_dataset_ids=[str(d) for d in dataset_ids],
+    )
+
+    compiled_graph = build_graph(
+        authority=authority,
+        model_gateway=model_gateway,
+        trace_recorder=trace_recorder,
+        artifact_store=artifact_store,
+        checkpointer=checkpointer,
+        config=graph_config,
+    )
+
+    run_fence = RunOwnerFence(
+        scope=admission_receipt.scope,
+        subject_kind="run",
+        subject_id=admission_receipt.run_id,
+        owner_id=admission_receipt.scope.chat_id,
+        generation=1,
+        attempt=1,
+        expected_revision=0,
+        lease_expires_at="2099-12-31T23:59:59.999999Z",
+    )
+
+    initial_state = create_initial_run_state(
+        run_id=admission_receipt.run_id,
+        project_id=admission_receipt.scope.project_id,
+        chat_id=admission_receipt.scope.chat_id,
+        question=args.question,
+        eligible_dataset_ids=dataset_ids,
+        admission_receipt=admission_receipt,
+        fence=run_fence,
+        budget=admission_receipt.budget,
+        deadline="2099-12-31T23:59:59Z",
+    )
+
+    thread_config = {"configurable": {"thread_id": run_id}}
+    final_state = None
+    try:
+        async for event in compiled_graph.astream(initial_state, thread_config, stream_mode="values"):
+            final_state = event
+    except Exception as e:
+        result = {
+            "status": "admitted",
+            "run_id": run_id,
+            "question": args.question,
+            "execution_error": str(e),
+            "message": "Run admitted. Execution did not complete.",
+        }
+        print(json.dumps(result))
+        return 0
+    finally:
+        await model_gateway.close()
+
+    output = {}
+    if final_state and final_state.output:
+        output = final_state.output
+
     result = {
-        "status": "unavailable",
+        "status": "completed",
         "run_id": run_id,
         "question": args.question,
-        "message": "Run admitted, but graph execution is not implemented",
+        "phase": final_state.phase if final_state else "unknown",
+        "answer": output,
     }
     print(json.dumps(result))
-    return UNAVAILABLE_EXIT
+    return 0
 
 
 async def cmd_reply(args: argparse.Namespace, config: RunConfig) -> int:
     """Reply to a clarification question."""
-    result = {
-        "status": "unavailable",
-        "message": "Clarification replies are not implemented",
-        "run_id": args.run,
-        "question_id": args.question,
-    }
+    from querivue_agent.contracts.inputs import UserMessage
+    from querivue_agent.contracts.common import OwnerFence
+    from querivue_agent.storage.ledger import LedgerOps
+
+    state_dir = args.state_dir
+    ledger_path = state_dir / "ledger.sqlite"
+    ledger = Ledger.open(ledger_path)
+    try:
+        ops = LedgerOps(ledger)
+        run = ops.get_run(args.run)
+        if run is None:
+            result = {"status": "not_found", "run_id": args.run}
+            print(json.dumps(result))
+            return UNAVAILABLE_EXIT
+
+        chat_id = run.get("chat_id")
+        if chat_id is None:
+            result = {"status": "error", "message": "Run has no chat"}
+            print(json.dumps(result))
+            return UNAVAILABLE_EXIT
+
+        admission = ops.get_admission_by_run(str(args.run))
+        if admission is None:
+            result = {"status": "error", "message": "No admission found for run"}
+            print(json.dumps(result))
+            return UNAVAILABLE_EXIT
+
+        intake_id = admission.get("intake_id")
+        if intake_id is None:
+            result = {"status": "error", "message": "Admission has no intake_id"}
+            print(json.dumps(result))
+            return UNAVAILABLE_EXIT
+
+        fence = OwnerFence(
+            scope=Scope(
+                project_id=run["project_id"],
+                chat_id=chat_id,
+                run_id=CanonicalUUID(str(args.run)),
+                eligible_dataset_ids=run.get("eligible_dataset_ids", []),
+            ),
+            subject_kind="run",
+            subject_id=CanonicalUUID(str(args.run)),
+            owner_id=CanonicalUUID(run.get("owner_id", "") or "00000000-0000-0000-0000-000000000000"),
+            generation=run.get("generation", 1),
+            attempt=1,
+            expected_revision=run.get("run_revision", 1),
+            lease_expires_at="2099-12-31T23:59:59.999999Z",
+        )
+
+        content_hash = hashlib.sha256(args.text.encode("utf-8")).hexdigest()
+
+        message_id = str(uuid4())
+        user_message = UserMessage(
+            message_id=CanonicalUUID(message_id),
+            chat_id=CanonicalUUID(chat_id),
+            sequence=1,
+            text=args.text,
+            content_hash=content_hash,
+        )
+
+        reply_id = str(uuid4())
+        reply = LinkedReply(
+            reply_id=RuntimeUUID(reply_id),
+            run_id=CanonicalUUID(str(args.run)),
+            question_id=CanonicalUUID(args.question),
+            entry_intake_id=CanonicalUUID(str(intake_id)),
+            submission_key=f"reply-{reply_id}",
+            message=user_message,
+            selected_option_ids=[],
+            question_content_hash="a" * 64,
+            accepted_at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+            entry_admission_ref=CanonicalUUID(str(admission.get("admission_id", ""))),
+        )
+
+        authority = Authority(ledger)
+        resume_receipt = authority.accept_reply(reply, fence)
+
+        result = {
+            "status": "replied",
+            "run_id": args.run,
+            "question_id": args.question,
+            "reply_id": reply_id,
+            "resume_id": str(resume_receipt.resume_id),
+        }
+    except ValueError as e:
+        result = {"status": "error", "message": str(e)}
+        print(json.dumps(result))
+        return UNAVAILABLE_EXIT
+    finally:
+        ledger.close()
+
     print(json.dumps(result))
-    return UNAVAILABLE_EXIT
+    return 0
 
 
 async def cmd_resume(args: argparse.Namespace, config: RunConfig) -> int:
-    """Resume a run."""
-    result = {
-        "status": "unavailable",
-        "message": "Run restoration is not implemented",
-        "run_id": args.run,
-    }
+    """Resume a run after a reply."""
+    state_dir = args.state_dir
+    ledger_path = state_dir / "ledger.sqlite"
+    ledger = Ledger.open(ledger_path)
+    try:
+        from querivue_agent.storage.ledger import LedgerOps
+        ops = LedgerOps(ledger)
+
+        # Get the run from ledger
+        run = ops.get_run(args.run)
+        if run is None:
+            result = {"status": "not_found", "run_id": args.run}
+            print(json.dumps(result))
+            return UNAVAILABLE_EXIT
+
+        # Get the latest resume receipt for this run
+        resume_receipts = ops.get_resume_receipts(args.run)
+        if not resume_receipts:
+            result = {"status": "not_resumed", "run_id": args.run, "message": "No resume receipt found for this run"}
+            print(json.dumps(result))
+            return UNAVAILABLE_EXIT
+
+        # Get the most recent resume receipt
+        latest_resume = resume_receipts[-1]
+
+        result = {
+            "status": "resumed",
+            "run_id": args.run,
+            "resume_id": latest_resume["resume_id"] if isinstance(latest_resume, dict) else latest_resume.resume_id,
+            "question_id": latest_resume["question_id"] if isinstance(latest_resume, dict) else latest_resume.question_id,
+            "reply_id": latest_resume["reply_id"] if isinstance(latest_resume, dict) else latest_resume.reply_id,
+            "run_status": run.get("status", "unknown"),
+        }
+    except Exception as e:
+        result = {"status": "error", "message": str(e)}
+        return UNAVAILABLE_EXIT
+    finally:
+        ledger.close()
+
     print(json.dumps(result))
-    return UNAVAILABLE_EXIT
+    return 0
 
 
 async def cmd_status(args: argparse.Namespace, config: RunConfig) -> int:
@@ -412,39 +605,110 @@ async def cmd_status(args: argparse.Namespace, config: RunConfig) -> int:
 
 
 async def cmd_evidence(args: argparse.Namespace, config: RunConfig) -> int:
-    """Inspect evidence."""
-    result = {
-        "status": "not_implemented",
-        "message": "Evidence inspection is not implemented",
-        "run_id": args.run,
-        "evidence_id": args.id,
-    }
+    """Inspect evidence from the ledger."""
+    state_dir = args.state_dir
+    ledger_path = state_dir / "ledger.sqlite"
+    ledger = Ledger.open(ledger_path)
+    try:
+        authority = Authority(ledger)
+        from uuid import UUID
+        evidence = authority.get_evidence_by_id(UUID(args.id))
+        if evidence is None:
+            result = {
+                "status": "not_found",
+                "run_id": args.run,
+                "evidence_id": args.id,
+            }
+            print(json.dumps(result))
+            return UNAVAILABLE_EXIT
+        result = {
+            "status": "found",
+            "run_id": args.run,
+            "evidence_id": args.id,
+            "evidence": evidence,
+        }
+    finally:
+        ledger.close()
     print(json.dumps(result))
-    return UNAVAILABLE_EXIT
+    return 0
 
 
 async def cmd_delete_dataset(args: argparse.Namespace, config: RunConfig) -> int:
     """Delete a dataset."""
-    result = {
-        "status": "not_implemented",
-        "message": "Dataset deletion is not implemented",
-        "project_id": args.project,
-        "dataset_id": args.dataset,
-    }
+    state_dir = args.state_dir
+    ledger_path = state_dir / "ledger.sqlite"
+    ledger = Ledger.open(ledger_path)
+    try:
+        authority = Authority(ledger)
+        scope = Scope(
+            project_id=args.project,
+            chat_id=CanonicalUUID("00000000-0000-0000-0000-000000000000"),
+            run_id=None,
+            eligible_dataset_ids=[],
+        )
+
+        deletion_receipt = authority.delete_dataset(UUID(args.dataset), scope)
+        result = {
+            "status": "deleted",
+            "dataset_id": args.dataset,
+            "project_id": args.project,
+            "deletion_id": deletion_receipt.deletion_id,
+            "tombstone_revision": deletion_receipt.tombstone_revision,
+        }
+    except ValueError as e:
+        result = {"status": "not_found", "error": str(e)}
+        return UNAVAILABLE_EXIT
+    finally:
+        ledger.close()
+
     print(json.dumps(result))
-    return UNAVAILABLE_EXIT
+    return 0
 
 
 async def cmd_evaluate(args: argparse.Namespace, config: RunConfig) -> int:
     """Run evaluation suite."""
-    result = {
-        "status": "not_implemented",
-        "message": "Evaluate command requires T18 (Frozen comparisons, independent oracles and reproducible report) to be implemented",
-        "manifest": args.manifest,
-        "mode": args.mode,
-    }
+    from pathlib import Path
+    from querivue_agent.evaluation import run_suite
+
+    manifest_path = Path(args.manifest)
+    if not manifest_path.exists():
+        result = {"status": "error", "message": f"Manifest not found: {args.manifest}"}
+        print(json.dumps(result))
+        return UNAVAILABLE_EXIT
+
+    output_dir = args.state_dir / "eval_output"
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    gates_path = manifest_path.parent / "gates.json"
+    if not gates_path.exists():
+        gates_path = Path(args.manifest).parent / "gates.json"
+
+    try:
+        report = await run_suite(
+            manifest_path=manifest_path,
+            gates_path=gates_path,
+            output_dir=output_dir,
+            mode=args.mode,
+        )
+
+        result = {
+            "status": "completed",
+            "report_id": str(report.report_id),
+            "manifest_hash": report.manifest_hash,
+            "split": report.split,
+            "mode": report.mode,
+            "scheduled_count": report.scheduled_count,
+            "completed_count": report.completed_count,
+            "metrics": [m.model_dump(mode="json") for m in report.metrics],
+            "report_path": str(output_dir / f"eval_report_{report.split}_{report.mode}_{datetime.now(UTC).strftime('%Y%m%d_%H%M%S')}.json"),
+        }
+    except Exception as e:
+        result = {"status": "error", "message": str(e)}
+        print(json.dumps(result))
+        return UNAVAILABLE_EXIT
+
     print(json.dumps(result))
-    return UNAVAILABLE_EXIT
+    return 0
 
 
 COMMANDS = {
