@@ -28,6 +28,9 @@ DEBUG = True
 
 ALLOWED_HOSTS = []
 
+# The artifact endpoint accepts one exact local browser origin.
+QUERIVUE_DOWNLOAD_ORIGIN = os.environ.get('QUERIVUE_DOWNLOAD_ORIGIN', 'http://127.0.0.1:8000')
+
 
 # Application definition
 

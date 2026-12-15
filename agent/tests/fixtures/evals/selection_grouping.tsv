@@ -1,0 +1,16 @@
+a	a_1	a_2	flag	label
+1	2	3	false	grp_1
+2	4	6	false	grp_2
+3	6	9	false	grp_3
+4	8	12	true	grp_4
+5	10	15	false	grp_0
+6	12	18	false	grp_1
+7	14	21	false	grp_2
+8	16	24	true	grp_3
+9	18	27	false	grp_4
+10	20	30	false	grp_0
+11	22	33	false	grp_1
+12	24	36	true	grp_2
+13	26	39	false	grp_3
+14	28	42	false	grp_4
+15	30	45	false	grp_0

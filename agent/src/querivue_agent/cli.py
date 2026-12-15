@@ -284,6 +284,60 @@ async def cmd_ask(args: argparse.Namespace, config: RunConfig) -> int:
         ledger.close()
 
 
+def _build_dataset_evidence_entry(state_dir, dataset_id, run_id):
+    """Build an EvidenceRegistryEntry for a staged dataset's DuckDB artifact.
+
+    shortcut: reads the staged DuckDB file directly; a real run would get
+    schema/preview from the artifact store, upgrade when ingestion publishes
+    richer profiles.
+    """
+    import duckdb
+    from querivue_agent.runtime.graph_state import EvidenceRegistryEntry
+
+    artifacts_dir = state_dir / "artifacts"
+    dataset_path = artifacts_dir / str(dataset_id)
+    if not dataset_path.exists():
+        return None
+
+    con = duckdb.connect(str(dataset_path), read_only=True)
+    try:
+        tables = [row[0] for row in con.execute(
+            "SELECT table_name FROM information_schema.tables WHERE table_schema='main'"
+        ).fetchall()]
+        if not tables:
+            return None
+        table_name = tables[0]
+
+        cols = con.execute(
+            "SELECT column_name, data_type FROM information_schema.columns "
+            "WHERE table_schema='main' AND table_name=?", [table_name]
+        ).fetchall()
+        row_count = con.execute(f'SELECT count(*) FROM "{table_name}"').fetchone()[0]
+        preview_rows = con.execute(
+            f'SELECT * FROM "{table_name}" LIMIT 10'
+        ).fetchall()
+        preview_rows = [[str(v) for v in row] for row in preview_rows]
+    finally:
+        con.close()
+
+    import hashlib
+    integrity_hash = hashlib.sha256(dataset_path.read_bytes()).hexdigest()
+
+    return EvidenceRegistryEntry(
+        evidence_id=dataset_id,
+        evidence_type="tabular",
+        producer="sql",
+        method="dataset_staging",
+        schema={name: dtype.lower() for name, dtype in cols},
+        row_count=row_count,
+        source_dependencies=[dataset_id],
+        integrity_hash=integrity_hash,
+        artifact_ref=str(dataset_id),
+        preview={"columns": [name for name, _ in cols], "rows": preview_rows},
+        created_at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+    )
+
+
 async def _cmd_ask_with_ledger(
     args: argparse.Namespace,
     config: RunConfig,
@@ -363,7 +417,8 @@ async def _cmd_ask_with_ledger(
     from querivue_agent.contracts.common import OwnerFence as RunOwnerFence
     from langgraph.checkpoint.memory import MemorySaver
 
-    trace_recorder = create_trace_recorder(run_id)
+    trace_recorder = create_trace_recorder(run_id, args.state_dir / "traces")
+    trace_recorder.record_event(event_type="run_start", payload={"status": "started"})
     model_gateway = ModelGateway(config, trace_recorder)
     artifact_store = initialize_artifact_store(args.state_dir)
     checkpointer = MemorySaver()
@@ -406,33 +461,60 @@ async def _cmd_ask_with_ledger(
         deadline="2099-12-31T23:59:59Z",
     )
 
+    # Register eligible datasets as tabular evidence so the supervisor can
+    # propose a real SQL task against them (analysis-1 fallback path).
+    for dataset_id in dataset_ids:
+        evidence_entry = _build_dataset_evidence_entry(
+            args.state_dir, dataset_id, admission_receipt.run_id
+        )
+        if evidence_entry is not None:
+            initial_state.register_evidence(evidence_entry)
+            trace_recorder.record_event(
+                event_type="evidence_published",
+                invocation_id=run_id,
+                payload={
+                    "evidence_type": "tabular",
+                    "evidence_id": str(dataset_id),
+                    "source": "dataset_staging",
+                },
+            )
+
     thread_config = {"configurable": {"thread_id": run_id}}
     final_state = None
     try:
         async for event in compiled_graph.astream(initial_state, thread_config, stream_mode="values"):
             final_state = event
+        trace_recorder.record_event(event_type="run_end", payload={"status": "completed"})
     except Exception as e:
+        trace_recorder.record_event(event_type="error", payload={"error_type": type(e).__name__, "error_message": str(e)})
+        trace_recorder.record_event(event_type="run_end", payload={"status": "failed"})
         result = {
             "status": "admitted",
             "run_id": run_id,
             "question": args.question,
-            "execution_error": str(e),
+            "execution_error": f"{type(e).__name__}: {e}",
             "message": "Run admitted. Execution did not complete.",
         }
         print(json.dumps(result))
         return 0
     finally:
-        await model_gateway.close()
+        try:
+            await model_gateway.close()
+        finally:
+            try:
+                trace_recorder.save()
+            except Exception:
+                pass
 
-    output = {}
-    if final_state and final_state.output:
-        output = final_state.output
+    # astream(stream_mode="values") yields the state as a plain dict
+    output = (final_state or {}).get("output") or {}
+    phase = (final_state or {}).get("phase", "unknown")
 
     result = {
         "status": "completed",
         "run_id": run_id,
         "question": args.question,
-        "phase": final_state.phase if final_state else "unknown",
+        "phase": phase,
         "answer": output,
     }
     print(json.dumps(result))

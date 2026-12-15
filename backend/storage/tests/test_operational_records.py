@@ -61,7 +61,7 @@ class OperationalRecordTests(TransactionTestCase):
             state=Blob.State.COMMITTED,
         )
 
-    def run(self, project, chat, suffix):
+    def create_run(self, project, chat, suffix):
         with transaction.atomic():
             message = Message.objects.create(
                 project=project,
@@ -155,7 +155,7 @@ class OperationalRecordTests(TransactionTestCase):
     def test_cleanup_target_shape_revision_and_checkpoint_identity(self):
         project = self.project("shape")
         chat = self.chat(project, "shape")
-        run = self.run(project, chat, "shape")
+        run = self.create_run(project, chat, "shape")
         transition = uuid.uuid4()
 
         self.cleanup(
@@ -191,8 +191,8 @@ class OperationalRecordTests(TransactionTestCase):
     def test_cleanup_replay_uniqueness_is_per_typed_target(self):
         project = self.project("unique")
         chat = self.chat(project, "unique")
-        first_run = self.run(project, chat, "first")
-        second_run = self.run(project, chat, "second")
+        first_run = self.create_run(project, chat, "first")
+        second_run = self.create_run(project, chat, "second")
         transition = uuid.uuid4()
         first_blob = self.blob(project, "first")
         second_blob = self.blob(project, "second")

@@ -1,0 +1,11 @@
+template,used_in,match_rate
+report_template_01,dashboard_2,99.8
+report_template_02,dashboard_3,99.5
+report_template_03,dashboard_4,99.2
+report_template_04,dashboard_1,99.6
+report_template_05,dashboard_2,99.1
+report_template_06,dashboard_3,99.4
+report_template_07,dashboard_4,99.7
+report_template_08,dashboard_1,99.3
+report_template_09,dashboard_2,98.9
+report_template_10,dashboard_3,99.0

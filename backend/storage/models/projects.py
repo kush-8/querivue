@@ -134,3 +134,28 @@ class Upload(TimestampedUUIDModel):
             models.CheckConstraint(condition=Q(quota_state__in=("reserved", "retained", "released")), name="upload_quota_state_valid"),
             models.CheckConstraint(condition=Q(revision__range=(0, 9_007_199_254_740_991)), name="upload_revision_safe"),
         ]
+
+
+class BlobTransfer(TimestampedUUIDModel):
+    """Durable evidence for one staging generation's external writer."""
+
+    class State(models.TextChoices):
+        ACTIVE = "active"
+        ACKNOWLEDGED = "acknowledged"
+
+    project = models.ForeignKey(Project, on_delete=models.PROTECT, related_name="blob_transfers")
+    blob = models.ForeignKey(Blob, on_delete=models.PROTECT, related_name="transfers")
+    owner = models.UUIDField()
+    generation = models.BigIntegerField()
+    state = models.CharField(max_length=12, choices=State, default=State.ACTIVE)
+    cleanup_intent = models.OneToOneField(
+        "CleanupIntent", on_delete=models.PROTECT, related_name="abandoned_transfer",
+        null=True, blank=True,
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("blob", "owner", "generation"), name="blob_transfer_generation_unique"),
+            models.CheckConstraint(condition=Q(generation__range=(1, 9_007_199_254_740_991)), name="blob_transfer_generation_safe"),
+            models.CheckConstraint(condition=Q(state__in=("active", "acknowledged")), name="blob_transfer_state_valid"),
+        ]

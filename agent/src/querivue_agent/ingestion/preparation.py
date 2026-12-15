@@ -98,13 +98,14 @@ def prepare_dataset(
             artifact_size = db_path.stat().st_size
 
             # 7. Build prepared snapshot
+            snap_uuid = str(uuid4())
             snapshot = PreparedSnapshot(
                 dataset_id=attempt.dataset_id,
                 attempt_id=attempt.attempt_id,
-                snapshot_id=CanonicalUUID(str(uuid4())),
+                snapshot_id=CanonicalUUID(snap_uuid),
                 catalog_hash=_compute_catalog_hash(catalog),
                 table_ids=[CanonicalUUID(str(uuid4())) for _ in catalog],  # Would be actual table IDs
-                artifact_ref=f"artifact_{attempt.attempt_id}",
+                artifact_ref=snap_uuid,
                 artifact_size=artifact_size,
                 artifact_sha256=artifact_sha256,
                 schema_fingerprint=schema_fingerprint,
@@ -176,54 +177,43 @@ def _process_csv_table(
     if len(table_sql_name) > 63:
         table_sql_name = table_sql_name[:63]
 
-    # Build COPY statement
-    column_defs = []
-    for col_setting in table_settings.column_settings:
-        sql_name = str(col_setting.sql_name)
-        duckdb_type = _map_type(col_setting.requested_type)
-        column_defs.append(f'"{sql_name}" {duckdb_type}')
-
-    create_sql = f'CREATE TABLE "{table_sql_name}" ({", ".join(column_defs)})'
-    conn.execute(create_sql)
-
-    # Use DuckDB's CSV reader
+    # Create table by reading the CSV file directly (DuckDB infers the real schema)
     null_markers = []
     for col_setting in table_settings.column_settings:
         null_markers.extend(col_setting.missing_markers)
     null_str = ",".join(f"'{m}'" for m in null_markers) if null_markers else "''"
 
-    # Handle escape character - DuckDB requires single char or omit entirely
-    if settings.escape_char:
-        escape_clause = f"ESCAPE '{settings.escape_char}'"
-    else:
-        escape_clause = ""
-
-    copy_sql = f"""
-    COPY "{table_sql_name}"
-    FROM '{upload_path}'
-    WITH (
-        FORMAT csv,
-        DELIMITER '{delimiter}',
-        HEADER {str(settings.table_settings[0].source_descriptor.has_header).lower()},
-        QUOTE '{settings.quote_char}',
-        {escape_clause}
-        NULL {null_str},
-        ENCODING '{settings.encoding}',
-        ALLOW_QUOTED_NULLS {str(settings.allow_quoted_nulls).lower()}
+    reader_kwargs = (
+        f"header={str(settings.table_settings[0].source_descriptor.has_header).lower()}, "
+        f"delim='{delimiter}', "
+        f"quote='{settings.quote_char}', "
+        f"nullstr='{null_str}'"
     )
-    """
-    conn.execute(copy_sql)
+    if settings.escape_char:
+        reader_kwargs += f", escape='{settings.escape_char}'"
 
-    # Get row count and column info
+    conn.execute(
+        f'CREATE OR REPLACE TABLE "{table_sql_name}" '
+        f'AS FROM read_csv_auto(\'{upload_path.as_posix()}\', {reader_kwargs})'
+    )
+
+    # Get row count
     count_result = conn.execute(f'SELECT COUNT(*) FROM "{table_sql_name}"').fetchone()
     row_count = count_result[0] if count_result else 0
 
+    # Get actual column definitions from the table schema
+    describe_rows = conn.execute(f'DESCRIBE "{table_sql_name}"').fetchall()
+
     # Build column catalogs
     column_catalogs = []
-    for i, col_setting in enumerate(table_settings.column_settings):
-        # Get actual null count
+    for i, (col_name, col_type, *_rest) in enumerate(describe_rows):
+        col_setting = (
+            table_settings.column_settings[i]
+            if i < len(table_settings.column_settings)
+            else None
+        )
         null_count_result = conn.execute(
-            f'SELECT COUNT(*) FROM "{table_sql_name}" WHERE "{col_setting.sql_name}" IS NULL'
+            f'SELECT COUNT(*) FROM "{table_sql_name}" WHERE "{col_name}" IS NULL'
         ).fetchone()
         null_count = null_count_result[0] if null_count_result else 0
 
@@ -231,20 +221,20 @@ def _process_csv_table(
             column_id=CanonicalUUID(str(uuid4())),
             ordinal=i,
             source_position=i,
-            original_label=col_setting.original_label,
-            sql_name=col_setting.sql_name,
-            duckdb_type=NonblankString(_map_type(col_setting.requested_type)),
-            nullable=True,  # Would be determined from schema
+            original_label=col_setting.original_label if col_setting else None,
+            sql_name=NonblankString(col_name),
+            duckdb_type=NonblankString(col_type),
+            nullable=True,
             null_count=null_count,
-            confirmed_type=col_setting.requested_type,
-            missing_markers=col_setting.missing_markers,
-            decimal_separator=col_setting.decimal_separator,
-            thousands_separator=col_setting.thousands_separator,
-            date_format=col_setting.date_format,
-            time_format=col_setting.time_format,
-            datetime_format=col_setting.datetime_format,
-            source_timezone=col_setting.source_timezone,
-            conversion_choice=col_setting.conversion_choice,
+            confirmed_type="auto",
+            missing_markers=col_setting.missing_markers if col_setting else [],
+            decimal_separator=col_setting.decimal_separator if col_setting else None,
+            thousands_separator=col_setting.thousands_separator if col_setting else None,
+            date_format=col_setting.date_format if col_setting else None,
+            time_format=col_setting.time_format if col_setting else None,
+            datetime_format=col_setting.datetime_format if col_setting else None,
+            source_timezone=col_setting.source_timezone if col_setting else None,
+            conversion_choice=col_setting.conversion_choice if col_setting else None,
         ))
 
     return build_table_catalog(

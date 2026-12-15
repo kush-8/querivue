@@ -1,0 +1,10 @@
+{"review_id": "R001", "rating": 5, "comment": "Review 1 with rating 5", "flag": false}
+{"review_id": "R002", "rating": 4, "comment": "Review 2 with rating 4", "flag": false}
+{"review_id": "R003", "rating": 5, "comment": "Review 3 with rating 5", "flag": false}
+{"review_id": "R004", "rating": 3, "comment": "Review 4 with rating 3", "flag": true}
+{"review_id": "R005", "rating": 4, "comment": "Review 5 with rating 4", "flag": false}
+{"review_id": "R006", "rating": 5, "comment": "Review 6 with rating 5", "flag": false}
+{"review_id": "R007", "rating": 4, "comment": "Review 7 with rating 4", "flag": false}
+{"review_id": "R008", "rating": 5, "comment": "Review 8 with rating 5", "flag": false}
+{"review_id": "R009", "rating": 3, "comment": "Review 9 with rating 3", "flag": true}
+{"review_id": "R010", "rating": 4, "comment": "Review 10 with rating 4", "flag": false}

@@ -42,7 +42,7 @@ async def plan_query(state: SQLSpecialistState, model_gateway: ModelGateway) -> 
         prompt = _build_sql_planning_prompt(state.input_)
 
         response = await model_gateway.call_model(
-            role="sql_specialist",
+            role="sql",
             messages=[{"role": "user", "content": prompt}],
             tools=None,
             tool_choice="none",

@@ -207,6 +207,37 @@ class ModelGateway:
                     continue
         raise last_error or RuntimeError("All routes exhausted")
 
+    async def complete(
+        self,
+        role: RoleName,
+        messages: list[dict[str, Any]],
+        *,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+        invocation_id: str | None = None,
+    ) -> ModelResponse:
+        """Thin completion helper that routes through the counted call_model.
+
+        Answer/reviewer/SQL specialists call this so their LLM invocation is
+        traced and counted (record_model_response) via a real invocation_id.
+        """
+        generation_config: dict[str, Any] | None = None
+        if temperature is not None or max_tokens is not None:
+            generation_config = {}
+            if temperature is not None:
+                generation_config["temperature"] = temperature
+            if max_tokens is not None:
+                generation_config["max_generated_tokens"] = max_tokens
+        return await self.call_model(
+            role=role,
+            messages=messages,
+            tools=None,
+            tool_choice="none",
+            system_instruction=None,
+            generation_config=generation_config,
+            invocation_id=invocation_id,
+        )
+
     async def _call_with_route(
         self,
         role: RoleName,

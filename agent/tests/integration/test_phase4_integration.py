@@ -1770,7 +1770,7 @@ class TestEvaluationPipelineIntegration:
         from pathlib import Path
 
         manifest = load_manifest(Path(__file__).parent.parent / "fixtures" / "evals" / "manifest.json")
-        assert len(manifest) == 8
+        assert len(manifest) == 14
         assert all(hasattr(case, "case_id") for case in manifest)
         assert all(hasattr(case, "obligations") for case in manifest)
         assert all(hasattr(case, "oracle") for case in manifest)
@@ -1795,7 +1795,6 @@ class TestEvaluationPipelineIntegration:
         """Test LangSmith export is available when configured."""
         from querivue_agent.runtime.langsmith_export import (
             is_langsmith_export_enabled,
-            create_langsmith_exporter,
         )
 
         with patch.dict(os.environ, {"LANGSMITH_DISABLED": "1"}, clear=True):
@@ -1804,7 +1803,19 @@ class TestEvaluationPipelineIntegration:
         with patch.dict(os.environ, {"LANGSMITH_DISABLED": "0"}, clear=True):
             assert is_langsmith_export_enabled() is False
 
-        with patch.dict(os.environ, {"LANGSMITH_DISABLED": "0", "LANGSMITH_API_KEY": "test-key"}, clear=True):
+        with patch.dict(os.environ, {"LANGSMITH_API_KEY": "test-key"}, clear=True):
+            assert is_langsmith_export_enabled() is False
+
+        with patch.dict(
+            os.environ,
+            {
+                "LANGSMITH_ENABLED": "1",
+                "LANGSMITH_API_KEY": "test-key",
+                "LANGSMITH_AGENT_ID": "querivue",
+                "LANGSMITH_AGENT_ENVIRONMENT": "local",
+            },
+            clear=True,
+        ):
             assert is_langsmith_export_enabled() is True
 
 
@@ -1817,10 +1828,10 @@ class TestEndToEndFixturesExist:
 
         import pandas as pd
         df = pd.read_csv(path)
-        assert len(df) == 10
-        assert "revenue" in df.columns
-        assert "category" in df.columns
-        assert "region" in df.columns
+        assert len(df) == 5
+        assert "transaction_id" in df.columns
+        assert "amount" in df.columns
+        assert "expected_balance" in df.columns
 
     def test_python_plot_py_exists(self):
         path = Path(__file__).parent.parent / "fixtures" / "evals" / "python_plot.py"
@@ -1836,9 +1847,8 @@ class TestEndToEndFixturesExist:
         assert path.exists()
 
         content = path.read_text()
-        assert "revenue" in content.lower()
-        assert "region" in content.lower()
-        assert "ambiguous" in content.lower()
+        # Ambiguity: the question omits any aggregation target or period.
+        assert "how much" in content.lower()
 
     def test_end_to_end_fixture_exists(self):
         path = Path(__file__).parent.parent / "fixtures" / "evals" / "end_to_end" / "complex_analysis.csv"

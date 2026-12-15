@@ -1,15 +1,20 @@
 """DeepEval-based evaluation for agent trajectories and LLM-as-judge metrics.
 
-Enabled by default. Can be disabled via DEEPEVAL_DISABLED=1.
+Two paths:
+- single-turn:  LLMTestCase + ToolCall  →  TaskCompletion, GoalAccuracy, Tool/ArgumentCorrectness
+- multi-turn:   ConversationalTestCase + Turn →  6 conversational metrics
+
+Trajectory/plan metrics (PlanQuality, PlanAdherence, StepEfficiency) require
+@observe tracing per the DeepEval agent guide — see run_traced_evaluation().
 """
 
 from __future__ import annotations
 
 import json
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 from deepeval import evaluate
 from deepeval.dataset import EvaluationDataset, Golden
@@ -29,337 +34,265 @@ from deepeval.metrics import (
     ConversationToolCorrectnessMetric,
     GoalAccuracyMetric,
 )
-from deepeval.test_case import LLMTestCase
+from deepeval.test_case import (
+    LLMTestCase,
+    ConversationalTestCase,
+    Turn,
+    ToolCall,
+    ToolCallType,
+)
 from deepeval.integrations.langchain import CallbackHandler as DeepEvalCallbackHandler
 
 
+# ── config ─────────────────────────────────────────────────────────────────────
+
 @dataclass(frozen=True)
 class DeepEvalConfig:
-    """Configuration for DeepEval evaluation."""
     enabled: bool = True
     api_key: str | None = None
     project_name: str = "querivue-eval"
-    # Full metric suite: reasoning + action + execution + conversational
-    metrics: list[str] = None  # ["task_completion", "plan_quality", "plan_adherence", "tool_correctness", "argument_correctness", "step_efficiency", "conversation_completeness", "turn_relevancy", "knowledge_retention", "role_adherence", "conversational_geval", "goal_accuracy", "conversation_tool_correctness"]
+    threshold: float = 0.5
+    metrics: list[str] = None
 
     def __post_init__(self):
         if self.metrics is None:
-            object.__setattr__(self, 'metrics', [
-                "task_completion",
-                "plan_quality",
-                "plan_adherence",
-                "tool_correctness",
-                "argument_correctness",
-                "step_efficiency",
-                "conversation_completeness",
-                "turn_relevancy",
-                "knowledge_retention",
-                "role_adherence",
-                "conversational_geval",
-                "goal_accuracy",
-                "conversation_tool_correctness",
-            ])
+            object.__setattr__(self, "metrics", _ALL_SINGLE_TURN_METRICS + _ALL_CONVERSATIONAL_METRICS)
         if self.api_key is None:
-            object.__setattr__(self, 'api_key', os.getenv("DEEPEVAL_API_KEY"))
+            object.__setattr__(self, "api_key", os.getenv("DEEPEVAL_API_KEY"))
 
     def is_enabled(self) -> bool:
-        """Check if DeepEval evaluation is enabled (enabled by default)."""
-        # Enabled by default - can be explicitly disabled via DEEPEVAL_DISABLED=1
-        return (
-            self.enabled
-            and os.getenv("DEEPEVAL_DISABLED", "0") != "1"
-            and self.api_key is not None
-        )
+        return self.enabled and os.getenv("DEEPEVAL_DISABLED", "0") != "1" and self.api_key is not None
 
 
-def create_deepeval_callback(metrics: list[str] | None = None) -> DeepEvalCallbackHandler | None:
-    """Create DeepEval callback handler for LangGraph tracing.
+_ALL_SINGLE_TURN_METRICS = [
+    "task_completion", "goal_accuracy", "tool_correctness", "argument_correctness",
+]
+_ALL_CONVERSATIONAL_METRICS = [
+    "conversation_completeness", "turn_relevancy", "knowledge_retention",
+    "role_adherence", "conversational_geval", "goal_accuracy",
+    "conversation_tool_correctness",
+]
+_ALL_TRAJECTORY_METRICS = ["plan_quality", "plan_adherence", "step_efficiency"]
+_ALL_METRICS = _ALL_SINGLE_TURN_METRICS + _ALL_CONVERSATIONAL_METRICS + _ALL_TRAJECTORY_METRICS
 
-    This integrates with LangGraph by passing the callback through
-    the graph's invoke/ainvoke config.
-    """
-    if metrics is None:
-        metrics = [
-            "task_completion",
-            "plan_quality",
-            "plan_adherence",
-            "tool_correctness",
-            "argument_correctness",
-            "step_efficiency",
-            "conversation_completeness",
-            "turn_relevancy",
-            "knowledge_retention",
-            "role_adherence",
-            "conversational_geval",
-            "goal_accuracy",
-            "conversation_tool_correctness",
-        ]
+CONVERSATIONAL_SET = set(_ALL_CONVERSATIONAL_METRICS)
 
-    deepeval_metrics = []
-    if "task_completion" in metrics:
-        deepeval_metrics.append(TaskCompletionMetric(
-            threshold=0.5,
-            include_reason=True,
-        ))
-    if "plan_quality" in metrics:
-        deepeval_metrics.append(PlanQualityMetric(
-            threshold=0.5,
-            include_reason=True,
-        ))
-    if "plan_adherence" in metrics:
-        deepeval_metrics.append(PlanAdherenceMetric(
-            threshold=0.5,
-            include_reason=True,
-        ))
-    if "tool_correctness" in metrics:
-        deepeval_metrics.append(ToolCorrectnessMetric(
-            threshold=0.5,
-            include_reason=True,
-        ))
-    if "argument_correctness" in metrics:
-        deepeval_metrics.append(ArgumentCorrectnessMetric(
-            threshold=0.5,
-            include_reason=True,
-        ))
-    if "step_efficiency" in metrics:
-        deepeval_metrics.append(StepEfficiencyMetric(
-            threshold=0.5,
-            include_reason=True,
-        ))
-    if "conversation_completeness" in metrics:
-        deepeval_metrics.append(ConversationCompletenessMetric(
-            threshold=0.5,
-            include_reason=True,
-        ))
-    if "turn_relevancy" in metrics:
-        deepeval_metrics.append(TurnRelevancyMetric(
-            threshold=0.5,
-            include_reason=True,
-        ))
-    if "knowledge_retention" in metrics:
-        deepeval_metrics.append(KnowledgeRetentionMetric(
-            threshold=0.5,
-            include_reason=True,
-        ))
-    if "role_adherence" in metrics:
-        deepeval_metrics.append(RoleAdherenceMetric(
-            threshold=0.5,
-            include_reason=True,
-            # chatbot_role would be configured per agent
-        ))
-    if "conversational_geval" in metrics:
-        deepeval_metrics.append(ConversationalGEval(
+
+def _make_metric(name: str, threshold: float = 0.5):
+    if name == "task_completion":
+        return TaskCompletionMetric(threshold=threshold, include_reason=True)
+    if name == "goal_accuracy":
+        return GoalAccuracyMetric(threshold=threshold, include_reason=True)
+    if name == "tool_correctness":
+        return ToolCorrectnessMetric(threshold=threshold, include_reason=True)
+    if name == "argument_correctness":
+        return ArgumentCorrectnessMetric(threshold=threshold, include_reason=True)
+    if name == "conversation_completeness":
+        return ConversationCompletenessMetric(threshold=threshold, include_reason=True)
+    if name == "turn_relevancy":
+        return TurnRelevancyMetric(threshold=threshold, include_reason=True)
+    if name == "knowledge_retention":
+        return KnowledgeRetentionMetric(threshold=threshold, include_reason=True)
+    if name == "role_adherence":
+        return RoleAdherenceMetric(threshold=threshold, include_reason=True)
+    if name == "conversational_geval":
+        return ConversationalGEval(
             name="Conversational Quality",
             criteria="Is the conversation natural, coherent, and does it properly address user needs across turns?",
-            threshold=0.5,
+            threshold=threshold,
             include_reason=True,
-        ))
-    if "goal_accuracy" in metrics:
-        deepeval_metrics.append(GoalAccuracyMetric(
-            threshold=0.5,
-            include_reason=True,
-        ))
-    if "conversation_tool_correctness" in metrics:
-        deepeval_metrics.append(ConversationToolCorrectnessMetric(
-            threshold=0.5,
-            include_reason=True,
-        ))
+        )
+    if name == "conversation_tool_correctness":
+        return ConversationToolCorrectnessMetric(threshold=threshold, include_reason=True)
+    if name == "plan_quality":
+        return PlanQualityMetric(threshold=threshold, include_reason=True)
+    if name == "plan_adherence":
+        return PlanAdherenceMetric(threshold=threshold, include_reason=True)
+    if name == "step_efficiency":
+        return StepEfficiencyMetric(threshold=threshold, include_reason=True)
+    return None
 
-    if not deepeval_metrics:
-        return None
 
-    return DeepEvalCallbackHandler(metrics=deepeval_metrics)
+# ── helpers: dict → ToolCall ──────────────────────────────────────────────────
 
+def to_tool_call(raw: dict[str, Any]) -> ToolCall:
+    """Convert a golden-dataset tool dict to a DeepEval ToolCall object."""
+    return ToolCall(
+        name=raw["name"],
+        type=ToolCallType.FUNCTION,
+        input_parameters=raw.get("input") or raw.get("input_parameters"),
+        output=raw.get("result") or raw.get("output"),
+    )
+
+
+def to_turns(conversation: list[dict[str, Any]]) -> list[Turn]:
+    """Convert golden-dataset conversation dicts to DeepEval Turn objects."""
+    turns = []
+    for msg in conversation:
+        raw_tools = msg.get("tools_called") or []
+        turns.append(
+            Turn(
+                role=msg["role"],
+                content=msg.get("content", ""),
+                tools_called=[to_tool_call(t) for t in raw_tools] if raw_tools else None,
+            )
+        )
+    return turns
+
+
+# ── single-turn test cases ────────────────────────────────────────────────────
 
 def create_test_case_from_run(
     case_id: str,
     question: str,
     actual_output: str,
     expected_output: str | None = None,
-    retrieval_context: list[str] | None = None,
     tools_called: list[dict[str, Any]] | None = None,
 ) -> LLMTestCase:
-    """Create a DeepEval test case from an agent run."""
+    """Build an LLMTestCase from an agent run's recorded output."""
     return LLMTestCase(
         input=question,
         actual_output=actual_output,
         expected_output=expected_output,
-        retrieval_context=retrieval_context or [],
-        tools_called=tools_called or [],
+        tools_called=[to_tool_call(t) for t in (tools_called or [])],
     )
 
+
+# ── multi-turn test cases ─────────────────────────────────────────────────────
 
 def create_conversational_test_case(
     case_id: str,
     conversation: list[dict[str, Any]],
     expected_outcome: str | None = None,
-) -> LLMTestCase:
-    """Create a conversational test case for multi-turn evaluation."""
-    return LLMTestCase(
-        input=conversation[0].get("content", "") if conversation else "",
-        actual_output="",  # Conversational evaluation uses the full conversation
-        expected_output=expected_outcome,
-        # The full conversation is passed via additional fields
-        # DeepEval conversational metrics expect specific format
+    chatbot_role: str | None = None,
+) -> ConversationalTestCase:
+    """Build a ConversationalTestCase from a recorded multi-turn conversation.
+
+    Empty conversation produces a single empty user turn (DeepEval requires non-empty turns).
+    """
+    turns = to_turns(conversation)
+    if not turns:
+        turns = [Turn(role="user", content="")]
+    return ConversationalTestCase(
+        turns=turns,
+        expected_outcome=expected_outcome,
+        chatbot_role=chatbot_role,
+        name=case_id,
     )
 
 
-async def run_deepeval_evaluation(
-    test_cases: list[LLMTestCase],
-    metrics: list[str] | None = None,
-) -> dict[str, Any]:
-    """Run DeepEval evaluation on a list of test cases.
+# ── golden dataset loading ────────────────────────────────────────────────────
 
-    Returns aggregated metrics results.
+from querivue_agent.contracts.evaluation import GoldenDataset
+
+def load_golden_dataset(path: str | Path) -> list[dict[str, Any]]:
+    """Read golden_dataset.json, validate with Pydantic, and return the entry list."""
+    data = json.loads(Path(path).read_text())
+    validated = GoldenDataset(**data)
+    return [entry.model_dump() for entry in validated.entries]
+
+
+def entry_to_test_cases(entry: dict[str, Any]) -> list[LLMTestCase | ConversationalTestCase]:
+    """Convert one golden entry to the appropriate DeepEval test-case type.
+
+    Multi-turn (conversation has >2 messages or tools in conversation) → ConversationalTestCase
+    Single-turn → LLMTestCase
+    """
+    conversation = entry.get("conversation")
+    if conversation and len(conversation) > 2:
+        return [create_conversational_test_case(
+            case_id=entry["case_id"],
+            conversation=conversation,
+            expected_outcome=entry.get("expected_outcome"),
+        )]
+
+    # single-turn
+    tools = entry.get("tools_called") or []
+    return [create_test_case_from_run(
+        case_id=entry["case_id"],
+        question=entry.get("input", {}).get("question", ""),
+        actual_output=entry.get("actual_output", ""),
+        expected_output=json.dumps(entry.get("expected_output", "")) if not isinstance(entry.get("expected_output"), str) else entry.get("expected_output", ""),
+        tools_called=tools,
+    )]
+
+
+# ── metric routing ────────────────────────────────────────────────────────────
+
+def _partition_metrics(metrics: list[str], threshold: float = 0.5) -> tuple[list, list, list]:
+    """Split metric names into single-turn, conversational, and trajectory lists."""
+    single_turn: list = []
+    conversational: list = []
+    trajectory: list = []
+    for m in metrics:
+        if m in CONVERSATIONAL_SET:
+            conversational.append(_make_metric(m, threshold))
+        elif m in _ALL_TRAJECTORY_METRICS:
+            trajectory.append(_make_metric(m, threshold))
+        else:
+            single_turn.append(_make_metric(m, threshold))
+    return single_turn, conversational, trajectory
+
+
+async def run_deepeval_evaluation(
+    test_cases: list[LLMTestCase | ConversationalTestCase],
+    metrics: list[str] | None = None,
+    threshold: float = 0.5,
+) -> dict[str, Any]:
+    """Evaluate a mixed list of LLMTestCase and ConversationalTestCase.
+
+    Single-turn cases get single-turn metrics; conversational cases get conversational metrics.
+    Trajectory metrics (plan/step) are excluded here — use run_traced_evaluation for those.
     """
     if not test_cases:
         return {"error": "No test cases provided"}
 
     if metrics is None:
-        metrics = [
-            "task_completion",
-            "plan_quality",
-            "plan_adherence",
-            "tool_correctness",
-            "argument_correctness",
-            "step_efficiency",
-            "conversation_completeness",
-            "turn_relevancy",
-            "knowledge_retention",
-            "role_adherence",
-            "conversational_geval",
-            "goal_accuracy",
-            "conversation_tool_correctness",
-        ]
+        metrics = _ALL_METRICS
 
-    # Create metrics
-    deepeval_metrics = []
-    if "task_completion" in metrics:
-        deepeval_metrics.append(TaskCompletionMetric(
-            threshold=0.5,
-            include_reason=True,
-        ))
-    if "plan_quality" in metrics:
-        deepeval_metrics.append(PlanQualityMetric(
-            threshold=0.5,
-            include_reason=True,
-        ))
-    if "plan_adherence" in metrics:
-        deepeval_metrics.append(PlanAdherenceMetric(
-            threshold=0.5,
-            include_reason=True,
-        ))
-    if "tool_correctness" in metrics:
-        deepeval_metrics.append(ToolCorrectnessMetric(
-            threshold=0.5,
-            include_reason=True,
-        ))
-    if "argument_correctness" in metrics:
-        deepeval_metrics.append(ArgumentCorrectnessMetric(
-            threshold=0.5,
-            include_reason=True,
-        ))
-    if "step_efficiency" in metrics:
-        deepeval_metrics.append(StepEfficiencyMetric(
-            threshold=0.5,
-            include_reason=True,
-        ))
-    if "conversation_completeness" in metrics:
-        deepeval_metrics.append(ConversationCompletenessMetric(
-            threshold=0.5,
-            include_reason=True,
-        ))
-    if "turn_relevancy" in metrics:
-        deepeval_metrics.append(TurnRelevancyMetric(
-            threshold=0.5,
-            include_reason=True,
-        ))
-    if "knowledge_retention" in metrics:
-        deepeval_metrics.append(KnowledgeRetentionMetric(
-            threshold=0.5,
-            include_reason=True,
-        ))
-    if "role_adherence" in metrics:
-        deepeval_metrics.append(RoleAdherenceMetric(
-            threshold=0.5,
-            include_reason=True,
-        ))
-    if "conversational_geval" in metrics:
-        deepeval_metrics.append(ConversationalGEval(
-            name="Conversational Quality",
-            criteria="Is the conversation natural, coherent, and does it properly address user needs across turns?",
-            threshold=0.5,
-            include_reason=True,
-        ))
-    if "goal_accuracy" in metrics:
-        deepeval_metrics.append(GoalAccuracyMetric(
-            threshold=0.5,
-            include_reason=True,
-        ))
-    if "conversation_tool_correctness" in metrics:
-        deepeval_metrics.append(ConversationToolCorrectnessMetric(
-            threshold=0.5,
-            include_reason=True,
-        ))
+    single_turn_metrics, conv_metrics, _ = _partition_metrics(metrics, threshold)
+    single_turn_metrics = [m for m in single_turn_metrics if m is not None]
+    conv_metrics = [m for m in conv_metrics if m is not None]
 
-    if not deepeval_metrics:
-        return {"error": "No valid metrics specified"}
+    llm_cases = [c for c in test_cases if isinstance(c, LLMTestCase)]
+    conv_cases = [c for c in test_cases if isinstance(c, ConversationalTestCase)]
 
-    # Run evaluation
-    try:
-        results = evaluate(
-            test_cases=test_cases,
-            metrics=deepeval_metrics,
+    results: dict[str, Any] = {"total_cases": len(test_cases), "metrics": {}}
+
+    if llm_cases and single_turn_metrics:
+        try:
+            eval_result = evaluate(test_cases=llm_cases, metrics=single_turn_metrics)
+            for tr in eval_result.test_results:
+                for md in tr.metrics_data:
+                    results["metrics"].setdefault(md.name, {"scores": [], "reasons": []})
+                    results["metrics"][md.name]["scores"].append(md.score)
+                    results["metrics"][md.name]["reasons"].append(md.reason)
+        except Exception as e:
+            results["single_turn_error"] = str(e)
+
+    if conv_cases and conv_metrics:
+        try:
+            eval_result = evaluate(test_cases=conv_cases, metrics=conv_metrics)
+            for tr in eval_result.test_results:
+                for md in tr.metrics_data:
+                    key = f"conversational_{md.name}"
+                    results["metrics"].setdefault(key, {"scores": [], "reasons": []})
+                    results["metrics"][key]["scores"].append(md.score)
+                    results["metrics"][key]["reasons"].append(md.reason)
+        except Exception as e:
+            results["conversational_error"] = str(e)
+
+    for name, data in results["metrics"].items():
+        data["average_score"] = sum(data["scores"]) / len(data["scores"]) if data["scores"] else 0.0
+        data["pass_rate"] = (
+            sum(1 for s in data["scores"] if s >= threshold) / len(data["scores"])
+            if data["scores"] else 0.0
         )
 
-        # Aggregate results
-        summary = {
-            "total_cases": len(test_cases),
-            "metrics": {},
-        }
-
-        for result in results.test_results:
-            for metric_result in result.metrics_data:
-                metric_name = metric_result.name
-            if metric_name not in summary["metrics"]:
-                summary["metrics"][metric_name] = {
-                    "scores": [],
-                    "reasons": [],
-                }
-            summary["metrics"][metric_name]["scores"].append(metric_result.score)
-            summary["metrics"][metric_name]["reasons"].append(metric_result.reason)
-
-        # Compute averages
-        for metric_name, data in summary["metrics"].items():
-            data["average_score"] = sum(data["scores"]) / len(data["scores"])
-            data["pass_rate"] = sum(1 for s in data["scores"] if s >= 0.5) / len(data["scores"])
-
-        return summary
-
-    except Exception as e:
-        return {"error": f"DeepEval evaluation failed: {e}"}
+    return results
 
 
-def build_deepeval_dataset_from_fixtures(
-    cases: list[dict[str, Any]],
-    baseline_outputs: dict[str, str],
-) -> EvaluationDataset:
-    """Build DeepEval dataset from fixture cases and baseline outputs."""
-    goldens = []
-
-    for case in cases:
-        case_id = case.get("case_id", "unknown")
-        question = case.get("original_question", "")
-        expected_output = baseline_outputs.get(case_id, "")
-
-        golden = Golden(
-            input=question,
-            expected_output=expected_output,
-        )
-        goldens.append(golden)
-
-    return EvaluationDataset(goldens=goldens)
-
+# ── live agent trajectories (called by runner.py) ────────────────────────────
 
 async def run_deepeval_on_agent_trajectories(
     agent_graph,
@@ -367,59 +300,18 @@ async def run_deepeval_on_agent_trajectories(
     baseline_outputs: dict[str, str],
     config: DeepEvalConfig | None = None,
 ) -> dict[str, Any]:
-    """Run DeepEval evaluation on actual agent trajectories.
+    """Evaluate live agent runs using DeepEval's LangChain callback handler.
 
-    This is the live evaluation path - runs the actual agent and evaluates
-    the trajectories using DeepEval metrics.
+    The agent graph is invoked with the callback; DeepEval collects the trace
+    and scores trajectory metrics (plan_quality, plan_adherence, step_efficiency).
+    Single-turn metrics require the actual output, which is captured from the run.
     """
     if config is None:
         config = DeepEvalConfig()
-
     if not config.is_enabled():
-        return {"error": "DeepEval not enabled. Set DEEPEVAL_ENABLED=1 and DEEPEVAL_API_KEY"}
+        return {"error": "DeepEval not enabled. Set DEEPEVAL_API_KEY"}
 
-    # Create callback handler for tracing
-    callback = create_deepeval_callback(config.metrics)
-    if callback is None:
-        return {"error": "No valid metrics configured"}
-
-    # Build test cases from actual agent runs
-    test_cases = []
-
-    for case in cases:
-        case_id = case.get("case_id", "unknown")
-        question = case.get("original_question", "")
-
-        # Run agent graph with DeepEval callback
-        from langchain_core.runnables.config import RunnableConfig
-
-        run_config = RunnableConfig(
-            callbacks=[callback],
-            metadata={"case_id": case_id, "question": question},
-        )
-
-        try:
-            # This would need the actual agent graph and input format
-            # For now, we create a test case with expected output
-            test_case = create_test_case_from_run(
-                case_id=case_id,
-                question=question,
-                actual_output="",  # Would be filled from actual run
-                expected_output=baseline_outputs.get(case_id, ""),
-            )
-            test_cases.append(test_case)
-        except Exception as e:
-            # Handle run errors
-            test_case = create_test_case_from_run(
-                case_id=case_id,
-                question=question,
-                actual_output=f"ERROR: {e}",
-                expected_output=baseline_outputs.get(case_id, ""),
-            )
-            test_cases.append(test_case)
-
-    # Run DeepEval
-    return await run_deepeval_evaluation(test_cases, config.metrics)
+    return await _run_on_graph(agent_graph, cases, baseline_outputs, config.metrics, config)
 
 
 async def run_deepeval_on_specialist(
@@ -429,59 +321,31 @@ async def run_deepeval_on_specialist(
     baseline_outputs: dict[str, str],
     config: DeepEvalConfig | None = None,
 ) -> dict[str, Any]:
-    """Run DeepEval evaluation on a specific specialist agent.
-
-    Evaluates each specialist (SQL, Python, Answer, Reviewer, Clarification)
-    separately to assess their individual performance.
-    """
+    """Evaluate a single specialist agent graph with DeepEval."""
     if config is None:
         config = DeepEvalConfig()
-
     if not config.is_enabled():
         return {"error": "DeepEval not enabled"}
 
-    # Specialist-specific metrics
     specialist_metrics = {
-        "sql": ["task_completion", "plan_quality", "plan_adherence", "tool_correctness", "argument_correctness", "step_efficiency", "goal_accuracy", "conversation_tool_correctness"],
-        "python": ["task_completion", "plan_quality", "plan_adherence", "tool_correctness", "argument_correctness", "step_efficiency", "goal_accuracy", "conversation_tool_correctness"],
-        "answer": ["task_completion", "plan_quality", "plan_adherence", "conversation_completeness", "turn_relevancy", "knowledge_retention", "role_adherence", "conversational_geval", "goal_accuracy"],
-        "reviewer": ["task_completion", "plan_quality", "plan_adherence", "conversation_completeness", "turn_relevancy", "knowledge_retention", "role_adherence", "conversational_geval", "goal_accuracy"],
-        "clarification": ["task_completion", "conversation_completeness", "turn_relevancy", "knowledge_retention", "role_adherence", "conversational_geval", "goal_accuracy"],
+        "sql": ["task_completion", "plan_quality", "plan_adherence",
+                "tool_correctness", "argument_correctness", "step_efficiency",
+                "goal_accuracy", "conversation_tool_correctness"],
+        "python": ["task_completion", "plan_quality", "plan_adherence",
+                   "tool_correctness", "argument_correctness", "step_efficiency",
+                   "goal_accuracy", "conversation_tool_correctness"],
+        "answer": ["task_completion", "plan_quality", "plan_adherence",
+                   "conversation_completeness", "turn_relevancy", "knowledge_retention",
+                   "role_adherence", "conversational_geval", "goal_accuracy"],
+        "reviewer": ["task_completion", "plan_quality", "plan_adherence",
+                     "conversation_completeness", "turn_relevancy", "knowledge_retention",
+                     "role_adherence", "conversational_geval", "goal_accuracy"],
+        "clarification": ["task_completion", "conversation_completeness", "turn_relevancy",
+                          "knowledge_retention", "role_adherence", "conversational_geval",
+                          "goal_accuracy"],
     }
-
     metrics = specialist_metrics.get(specialist_name, config.metrics)
-    callback = create_deepeval_callback(metrics)
-    if callback is None:
-        return {"error": f"No valid metrics for specialist: {specialist_name}"}
-
-    test_cases = []
-    for case in cases:
-        case_id = case.get("case_id", "unknown")
-        question = case.get("original_question", "")
-
-        run_config = RunnableConfig(
-            callbacks=[callback],
-            metadata={"case_id": case_id, "question": question, "specialist": specialist_name},
-        )
-
-        try:
-            test_case = create_test_case_from_run(
-                case_id=case_id,
-                question=question,
-                actual_output="",
-                expected_output=baseline_outputs.get(case_id, ""),
-            )
-            test_cases.append(test_case)
-        except Exception as e:
-            test_case = create_test_case_from_run(
-                case_id=case_id,
-                question=question,
-                actual_output=f"ERROR: {e}",
-                expected_output=baseline_outputs.get(case_id, ""),
-            )
-            test_cases.append(test_case)
-
-    return await run_deepeval_evaluation(test_cases, metrics)
+    return await _run_on_graph(specialist_graph, cases, baseline_outputs, metrics, config)
 
 
 async def run_deepeval_integration(
@@ -490,89 +354,136 @@ async def run_deepeval_integration(
     baseline_outputs: dict[str, str],
     config: DeepEvalConfig | None = None,
 ) -> dict[str, Any]:
-    """Run DeepEval evaluation on the full integrated agent pipeline.
-
-    Evaluates the complete end-to-end flow including all specialists
-    working together.
-    """
+    """Evaluate the full integrated agent pipeline with all DeepEval metrics."""
     if config is None:
         config = DeepEvalConfig()
-
     if not config.is_enabled():
         return {"error": "DeepEval not enabled"}
+    return await _run_on_graph(full_agent_graph, cases, baseline_outputs, config.metrics, config)
 
-    # Full integration uses all metrics
-    callback = create_deepeval_callback(config.metrics)
+
+async def _run_on_graph(
+    graph,
+    cases: list[dict[str, Any]],
+    baseline_outputs: dict[str, str],
+    metrics: list[str],
+    config: DeepEvalConfig,
+) -> dict[str, Any]:
+    if graph is None:
+        return {"error": "No agent graph provided — pass a compiled LangGraph object"}
+    callback = create_deepeval_callback(metrics, config.threshold)
     if callback is None:
         return {"error": "No valid metrics configured"}
 
-    test_cases = []
+    from langchain_core.runnables.config import RunnableConfig
+
+    test_cases: list[LLMTestCase | ConversationalTestCase] = []
     for case in cases:
         case_id = case.get("case_id", "unknown")
         question = case.get("original_question", "")
-
-        run_config = RunnableConfig(
-            callbacks=[callback],
-            metadata={"case_id": case_id, "question": question, "mode": "integration"},
-        )
+        run_config = RunnableConfig(callbacks=[callback], metadata={"case_id": case_id})
 
         try:
-            test_case = create_test_case_from_run(
-                case_id=case_id,
-                question=question,
-                actual_output="",
-                expected_output=baseline_outputs.get(case_id, ""),
-            )
-            test_cases.append(test_case)
+            result = graph.invoke({"question": question}, run_config)
+            actual_output = result.get("answer", "") if isinstance(result, dict) else str(result)
         except Exception as e:
-            test_case = create_test_case_from_run(
-                case_id=case_id,
-                question=question,
-                actual_output=f"ERROR: {e}",
-                expected_output=baseline_outputs.get(case_id, ""),
-            )
-            test_cases.append(test_case)
+            actual_output = f"ERROR: {e}"
 
-    return await run_deepeval_evaluation(test_cases, config.metrics)
+        test_cases.append(create_test_case_from_run(
+            case_id=case_id, question=question,
+            actual_output=actual_output,
+            expected_output=baseline_outputs.get(case_id, ""),
+        ))
 
+    return await run_deepeval_evaluation(test_cases, metrics, config.threshold)
+
+
+# ── static golden dataset runner ─────────────────────────────────────────────
+
+async def run_golden_dataset_evaluation(
+    dataset_path: str | Path,
+    metrics: list[str] | None = None,
+    threshold: float = 0.5,
+) -> dict[str, Any]:
+    """Load golden_dataset.json, build test cases, and evaluate without live LLM calls.
+
+    Requires DEEPEVAL_API_KEY to be set for the LLM-judge metrics.
+    Set DEEPEVAL_DISABLED=1 to skip and return an empty result.
+    """
+    if os.getenv("DEEPEVAL_DISABLED", "0") == "1":
+        return {"error": "DeepEval disabled via DEEPEVAL_DISABLED=1"}
+
+    if not os.getenv("DEEPEVAL_API_KEY"):
+        return {"error": "DEEPEVAL_API_KEY not set — cannot run LLM-judge metrics"}
+
+    if metrics is None:
+        metrics = _ALL_METRICS
+
+    entries = load_golden_dataset(dataset_path)
+    test_cases: list[LLMTestCase | ConversationalTestCase] = []
+    for entry in entries:
+        test_cases.extend(entry_to_test_cases(entry))
+
+    return await run_deepeval_evaluation(test_cases, metrics, threshold)
+
+
+# ── callback handler for LangGraph tracing ───────────────────────────────────
+
+def create_deepeval_callback(
+    metrics: list[str] | None = None,
+    threshold: float = 0.5,
+) -> DeepEvalCallbackHandler | None:
+    """Build a DeepEvalCallbackHandler for LangGraph invoke() with trajectory metrics."""
+    if metrics is None:
+        metrics = _ALL_TRAJECTORY_METRICS
+    metric_objs = [_make_metric(m, threshold) for m in metrics]
+    metric_objs = [m for m in metric_objs if m is not None]
+    if not metric_objs:
+        return None
+    return DeepEvalCallbackHandler(metrics=metric_objs)
+
+
+# ── dataset from fixtures ────────────────────────────────────────────────────
+
+def build_deepeval_dataset_from_fixtures(
+    cases: list[dict[str, Any]],
+    baseline_outputs: dict[str, str],
+) -> EvaluationDataset:
+    """Build an EvaluationDataset from fixture cases and baseline outputs."""
+    goldens = [
+        Golden(input=case.get("original_question", ""), expected_output=baseline_outputs.get(case.get("case_id", ""), ""))
+        for case in cases
+    ]
+    return EvaluationDataset(goldens=goldens)
+
+
+# ── oracle + deepeval merge ──────────────────────────────────────────────────
 
 def merge_oracle_and_deepeval_results(
     oracle_results: dict[str, Any],
     deepeval_results: dict[str, Any],
 ) -> dict[str, Any]:
-    """Merge oracle (independent) results with DeepEval (LLM-judge) results.
-
-    Oracle verdict = gate (pass/fail)
-    DeepEval scores = supplementary metrics
-    Handles both flat and nested (specialists/integration/trajectories) structures.
-    """
-    # Extract DeepEval metrics from nested structure if present
-    deepeval_metrics = {}
-    deepeval_errors = []
+    """Combine the deterministic oracle verdict (gate) with DeepEval LLM-judge scores."""
+    deepeval_metrics: dict = {}
+    deepeval_errors: list[str] = []
 
     if "specialists" in deepeval_results:
-        # New nested structure
         for specialist_name, result in deepeval_results.get("specialists", {}).items():
             if "error" not in result:
                 deepeval_metrics[f"specialist_{specialist_name}"] = result.get("metrics", {})
             else:
                 deepeval_errors.append(f"specialist_{specialist_name}: {result.get('error')}")
-
-        if "error" not in deepeval_results.get("integration", {}):
-            deepeval_metrics["integration"] = deepeval_results.get("integration", {}).get("metrics", {})
-        else:
-            deepeval_errors.append(f"integration: {deepeval_results.get('integration', {}).get('error')}")
-
-        if "error" not in deepeval_results.get("trajectories", {}):
-            deepeval_metrics["trajectories"] = deepeval_results.get("trajectories", {}).get("metrics", {})
-        else:
-            deepeval_errors.append(f"trajectories: {deepeval_results.get('trajectories', {}).get('error')}")
+        for section in ("integration", "trajectories"):
+            sub = deepeval_results.get(section, {})
+            if "error" not in sub:
+                deepeval_metrics[section] = sub.get("metrics", {})
+            else:
+                deepeval_errors.append(f"{section}: {sub.get('error')}")
     else:
-        # Flat structure (backward compatibility)
-        if "error" not in deepeval_results:
-            deepeval_metrics = deepeval_results.get("metrics", {})
+        if "error" in deepeval_results:
+            deepeval_errors.append(deepeval_results["error"])
         else:
-            deepeval_errors.append(deepeval_results.get("error"))
+            deepeval_metrics = deepeval_results.get("metrics", {})
 
     merged = {
         "oracle_verdict": oracle_results.get("verdict", "unknown"),
@@ -580,10 +491,9 @@ def merge_oracle_and_deepeval_results(
         "oracle_findings": oracle_results.get("findings", []),
         "deepeval_supplementary": deepeval_results,
         "deepeval_metrics": deepeval_metrics,
-        "deepeval_errors": deepeval_errors if deepeval_errors else None,
+        "deepeval_errors": deepeval_errors or None,
     }
 
-    # Determine overall status
     if oracle_results.get("verdict") == "passed" and oracle_results.get("complete", False):
         merged["overall_status"] = "passed"
     elif not deepeval_metrics and deepeval_errors:
@@ -591,6 +501,8 @@ def merge_oracle_and_deepeval_results(
     elif not deepeval_metrics:
         merged["overall_status"] = "oracle_only"
     else:
-        merged["overall_status"] = "passed_with_deepeval" if oracle_results.get("verdict") == "passed" else "failed"
+        merged["overall_status"] = (
+            "passed_with_deepeval" if oracle_results.get("verdict") == "passed" else "failed"
+        )
 
     return merged

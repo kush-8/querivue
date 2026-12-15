@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 import os
 import tempfile
 from datetime import datetime, UTC
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -28,6 +30,9 @@ from querivue_agent.contracts.evaluation import (
 from querivue_agent.contracts.common import SafeCount, TimestampText, NonblankString, Hash64
 from querivue_agent.contracts.values import CanonicalUUID, RuntimeUUID
 from querivue_agent.contracts.artifacts import ArtifactRef, Sha256
+from querivue_agent.contracts.manifests import EnvironmentManifest
+from querivue_agent.contracts.budgets import SpendCaps
+from querivue_agent.config import RunLimits
 from querivue_agent.ingestion.inspection import inspect_upload
 from querivue_agent.ingestion.preparation import prepare_dataset, PreparationResult
 from querivue_agent.ingestion.settings import (
@@ -40,6 +45,7 @@ from querivue_agent.ingestion.settings import (
     Sha256 as IngestionSha256,
 )
 from querivue_agent.contracts.catalog import SourceSelection, ColumnImportSettings as CatalogColumnImportSettings, DelimitedDialect, FileSource, WorksheetSource, SQLiteSource
+from querivue_agent.ingestion.strict_catalog import to_strict_table_catalog
 from querivue_agent.evaluation.deepeval_eval import (
     DeepEvalConfig,
     run_deepeval_on_agent_trajectories,
@@ -188,12 +194,14 @@ def build_baseline(
             publication_ref=None,
         )
 
-        # Run preparation
+        # Run preparation (the per-source work dir must exist for DuckDB to write)
+        prep_dir = work_dir / f"prep_{source.dataset_id}"
+        prep_dir.mkdir(parents=True, exist_ok=True)
         result = prepare_dataset(
             upload_path=fixture_path,
             settings=settings,
             attempt=attempt,
-            work_dir=work_dir / f"prep_{source.dataset_id}",
+            work_dir=prep_dir,
         )
 
         baselines.append({
@@ -580,11 +588,11 @@ async def _run_live_case(
     from querivue_agent.runtime.redis_projection import create_redis_projection
     from querivue_agent.runtime.models import ModelGateway
     from querivue_agent.runtime.trace import create_trace_recorder
-    from querivue_agent.storage.artifacts import create_artifact_store
+    from querivue_agent.storage.artifacts import initialize_artifact_store as create_artifact_store
     from querivue_agent.contracts.common import Scope
     from querivue_agent.contracts.budgets import BudgetSnapshot
     from querivue_agent.contracts.records import AdmissionReceipt, OwnerFence
-    from querivue_agent.runtime.graph_state import create_initial_run_state
+    from querivue_agent.runtime.graph_state import create_initial_run_state, EvidenceRegistryEntry
     from querivue_agent.config import RunConfig as ConfigRunConfig
 
     # Create temporary directories for this run
@@ -612,52 +620,27 @@ async def _run_live_case(
             for source in case.sources:
                 eligible_dataset_ids.append(str(source.dataset_id))
 
-            # Create minimal config for evaluation
-            config = ConfigRunConfig(
-                schema_version=1,
-                environment=EnvironmentManifest(
-                    manifest_id="00000000-0000-0000-0000-000000000000",
-                    version=1,
-                    region="eval",
-                    artifacts_root=str(artifact_dir),
-                    redis_url="redis://localhost:6379/0",
-                    models={},
-                    routes={},
-                    credentials={},
-                    limits=RunLimits(
-                        active_seconds=300,
-                        hard_wall_seconds=600,
-                        input_tokens=100000,
-                        output_tokens=50000,
-                        pending_tasks=4,
-                        actions_per_task=2,
-                        concurrent_actions=1,
-                        dispatch_attempts=3,
-                        review_passes=2,
-                        clarification_slots=2,
-                        deliberate_retries_per_action=1,
-                    ),
-                    spend_caps=SpendCaps(
-                        operator="100.00",
-                        project="100.00",
-                        intake="10.00",
-                        action="10.00",
-                        run="50.00",
-                        suite="200.00",
-                    ),
-                    policy_version="1.0",
-                    configuration_hash="eval-config-v1",
-                ),
-                project_id=scope.project_id,
-                chat_id=chat_id,
-                run_id=run_id,
+            # Load config from development.toml, overriding test-specific fields
+            from querivue_agent.config import load_config
+            import os
+            config_path = Path(__file__).resolve().parents[3] / "config" / "development.toml"
+            env = dict(os.environ) | {"LANGCHAIN_PROJECT": "eval-test", "LANGSMITH_PROJECT": "eval-test"}
+            config = load_config(config_path, env)
+            # Override limits for evaluation (shorter timeouts, less tokens)
+            config.run_limits = RunLimits(
+                active_seconds=300, hard_wall_seconds=600,
+                input_tokens=100000, output_tokens=50000,
+                pending_tasks=4, actions_per_task=2, concurrent_actions=1,
+                dispatch_attempts=3, review_passes=2, clarification_slots=2,
+                deliberate_retries_per_action=1,
             )
 
-            # Create model gateway
-            model_gateway = ModelGateway(config)
+            # Trace recorder (created first so model calls are traced); auto-exports
+            # to LangSmith when is_langsmith_export_enabled().
+            trace_recorder = create_trace_recorder(run_id, tmp_path / "traces")
 
-            # Create trace recorder (no-op for evaluation)
-            trace_recorder = create_trace_recorder(enabled=False)
+            # Create model gateway (traces model calls into the recorder)
+            model_gateway = ModelGateway(config, trace_recorder)
 
             # Create artifact store
             artifact_store = create_artifact_store(artifact_dir)
@@ -688,38 +671,39 @@ async def _run_live_case(
                 config=graph_config,
             )
 
-            # Create admission receipt
-            admission_receipt = AdmissionReceipt(
-                run_id=run_id,
+            # Create admission receipt (contract-valid; graph only reads identity fields)
+            from querivue_agent.runtime.budgets import create_initial_budget
+
+            run_scope = Scope(
                 project_id=scope.project_id,
                 chat_id=chat_id,
-                scope=Scope(
-                    project_id=scope.project_id,
-                    chat_id=chat_id,
-                    run_id=run_id,
-                    eligible_dataset_ids=eligible_dataset_ids,
-                ),
-                admitted=True,
-                reason="evaluation",
+                run_id=run_id,
+                eligible_dataset_ids=eligible_dataset_ids,
+            )
+            admission_receipt = AdmissionReceipt(
+                receipt_id=str(uuid4()),
+                admission_id=str(uuid4()),
+                intake_id=str(uuid4()),
+                run_id=run_id,
+                scope=run_scope,
+                cutoff_sequence=0,
+                budget=create_initial_budget(run_scope),
+                configuration_hash="0" * 64,
+                accepted_at="2099-12-31T23:59:59Z",
             )
 
             fence = OwnerFence(
+                scope=run_scope,
+                subject_kind="run",
+                subject_id=run_id,
                 owner_id=chat_id,
                 generation=1,
-                scope=Scope(
-                    project_id=scope.project_id,
-                    chat_id=chat_id,
-                    run_id=run_id,
-                    eligible_dataset_ids=eligible_dataset_ids,
-                ),
+                attempt=1,
+                expected_revision=0,
+                lease_expires_at="2099-12-31T23:59:59.999999Z",
             )
 
-            budget = BudgetSnapshot(
-                run_id=run_id,
-                project_id=scope.project_id,
-                counters={},
-                revision=0,
-            )
+            budget = admission_receipt.budget
 
             deadline = "2099-12-31T23:59:59Z"
 
@@ -736,58 +720,81 @@ async def _run_live_case(
                 deadline=deadline,
             )
 
-            # Add source data to the ledger for the evaluation
-            from querivue_agent.ingestion.inspection import inspect_upload
-            from querivue_agent.ingestion.preparation import prepare_dataset, PreparationResult
-            from querivue_agent.ingestion.settings import ImportSettings, SourceDescriptor, ColumnImportSettings, TableImportSettings, ImportFormat, PreparationAttempt, Sha256
-            from querivue_agent.contracts.catalog import SourceSelection, ColumnImportSettings as CatalogColumnImportSettings, DelimitedDialect, FileSource, WorksheetSource, SQLiteSource
+            # Register each prepared source (from build_baseline) in the ledger.
+            # The graph's specialist wrappers are scripted and never read dataset
+            # rows, so this only needs to be contract-consistent, not feed a
+            # live DuckDB path.
+            for entry in baseline.get("sources", []):
+                dataset_id = str(entry["dataset_id"])
+                source = next(s for s in case.sources if str(s.dataset_id) == dataset_id)
+                prep = entry["preparation"]
 
-            # Prepare datasets
-            for source in case.sources:
-                fixture_path = Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "evals" / source.filename
-                if not fixture_path.exists():
-                    fixture_path = Path.cwd() / "tests" / "fixtures" / "evals" / source.filename
+                authority._ops.create_dataset(
+                    dataset_id=dataset_id,
+                    project_id=scope.project_id,
+                    upload_ref=source.filename,
+                    upload_hash=str(prep.snapshot.artifact_sha256) if prep.snapshot else "0" * 64,
+                )
 
-                if fixture_path.exists():
-                    # Inspect the upload
-                    inspection = inspect_upload(
-                        source_bytes=fixture_path.read_bytes(),
-                        filename=source.filename,
-                        settings=source.settings,
-                    )
+                snapshot_id = str(uuid4())
+                authority._ops.create_dataset_snapshot(
+                    snapshot_id=snapshot_id,
+                    dataset_id=dataset_id,
+                    catalog_json=json.dumps([dataclasses.asdict(c) for c in prep.catalog], default=str),
+                )
 
-                    # Store dataset in ledger
-                    dataset_id = str(source.dataset_id)
-                    authority._ops.create_dataset(
-                        dataset_id=dataset_id,
-                        project_id=scope.project_id,
-                        upload_ref=str(source.source_bytes.artifact_id),
-                        upload_hash=str(source.upload_hash),
-                    )
-
-                    # Create snapshot
-                    snapshot_id = str(uuid4())
-                    authority._ops.create_dataset_snapshot(
-                        snapshot_id=snapshot_id,
-                        dataset_id=dataset_id,
-                        catalog_json=inspection.catalog.model_dump_json(),
-                    )
-
-                    # Prepare dataset
-                    prep_result = prepare_dataset(
-                        inspection=inspection,
-                        settings=source.settings,
-                        artifact_store=artifact_store,
-                        run_id=run_id,
-                    )
-
-                    # Update snapshot with prepared data
+                if prep.snapshot:
                     authority._ops.update_snapshot_prepared(
                         snapshot_id=snapshot_id,
-                        prepared_ref=str(prep_result.prepared_ref),
-                        prepared_hash=str(prep_result.prepared_hash),
-                        publication_ref=str(prep_result.publication_ref),
+                        prepared_ref=str(prep.snapshot.artifact_ref),
+                        prepared_hash=str(prep.snapshot.artifact_sha256),
+                        publication_ref=str(prep.snapshot.artifact_ref),
                     )
+                    authority._ops.update_dataset_status(dataset_id, "validated")
+
+                # Seed the run's evidence registry from the prepared catalog so the
+                # supervisor/SQL path has real table material (mirrors CLI's
+                # _build_dataset_evidence_entry, sourced from prep instead of the
+                # staged DuckDB file).
+                if prep.snapshot and prep.catalog:
+                    table = prep.catalog[0]
+                    initial_state.register_evidence(EvidenceRegistryEntry(
+                        evidence_id=UUID(dataset_id),
+                        evidence_type="tabular",
+                        producer="sql",
+                        method="dataset_staging",
+                        schema={c.sql_name: c.duckdb_type.lower() for c in table.columns},
+                        row_count=table.row_count,
+                        source_dependencies=[UUID(dataset_id)],
+                        integrity_hash=str(prep.snapshot.artifact_sha256),
+                        artifact_ref=str(prep.snapshot.artifact_ref),
+                        preview={"columns": [c.sql_name for c in table.columns], "rows": []},
+                        created_at=datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+                    ))
+
+                    # Bridge the staged DuckDB into the artifact store dir so the
+                    # SQL specialist wrapper's relation_map (which resolves
+                    # artifact_store._artifacts_dir/<dataset_uuid>) finds the DB and
+                    # issues its counted planning call instead of blocking.
+                    import shutil
+                    staged_db = work_dir / f"prep_{dataset_id}" / "prepared.duckdb"
+                    if staged_db.exists():
+                        target_db = artifact_store._artifacts_dir / dataset_id
+                        target_db.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(staged_db, target_db)
+
+                    # Carry the strict catalog onto the run state so the
+                    # supervisor's pure-catalog SQL route (catalog[0].table_id)
+                    # has real material instead of falling back to seeded
+                    # evidence. table_id is bridged to the dataset UUID so the
+                    # SQL specialist's staged-DB resolution finds this table.
+                    strict_source = source.settings.selections[0].source
+                    initial_state.catalog.append(to_strict_table_catalog(
+                        table=table,
+                        dataset_id=dataset_id,
+                        source=strict_source,
+                        snapshot_id=snapshot_id,
+                    ))
 
             # Run the graph
             thread_config = {"configurable": {"thread_id": run_id}}
@@ -817,14 +824,16 @@ async def _run_live_case(
 
             # Extract obligations from final output
             obligations = {}
-            if final_state.output:
-                for key, value in final_state.output.items():
+            final_output = final_state.get("output", {})
+            if isinstance(final_output, dict):
+                for key, value in final_output.items():
                     obligations[key] = value
 
             # Extract route
-            route = final_state.execution_status.get("final_route", "analysis")
+            exec_status = final_state.get("execution_status", {})
+            route = exec_status.get("final_route", "analysis") if isinstance(exec_status, dict) else "analysis"
 
-            # Extract costs from budget
+            # Extract costs from budget (simplified - use actual BudgetSnapshot structure)
             cost_model = "0"
             cost_judge = "0"
             cost_sandbox = "0"
@@ -832,40 +841,53 @@ async def _run_live_case(
             cost_validator = "0"
             cost_total = "0"
 
-            if final_state.budget and final_state.budget.counters:
-                counters = final_state.budget.counters
-                if "model_usd" in counters:
-                    cost_model = str(counters["model_usd"])
-                if "judge_usd" in counters:
-                    cost_judge = str(counters["judge_usd"])
-                if "sandbox_usd" in counters:
-                    cost_sandbox = str(counters["sandbox_usd"])
-                if "storage_usd" in counters:
-                    cost_storage = str(counters["storage_usd"])
-                if "validator_usd" in counters:
-                    cost_validator = str(counters["validator_usd"])
-                cost_total = str(sum(
-                    Decimal(v) for k, v in counters.items()
-                    if k.endswith("_usd")
-                ))
+            budget = final_state.get("budget")
+            if budget and hasattr(budget, 'cost') and budget.cost:
+                cost_used = budget.cost.used
+                cost_limit = budget.cost.limit
+                # Use the 'used' value from cost snapshot
+                if cost_used:
+                    cost_total = str(cost_used)
+                    # Approximate individual costs based on role context
+                    route = exec_status.get("final_route", "") if isinstance(exec_status, dict) else ""
+                    if "sql" in str(final_state.get("execution_status", {})):
+                        cost_sandbox = cost_total  # Sandbox costs for SQL
+                    elif "python" in str(final_state.get("execution_status", {})):
+                        cost_sandbox = cost_total  # Sandbox costs for Python
+                    else:
+                        cost_model = cost_total  # Model costs for other roles
 
             # Determine if published
-            published = final_state.execution_status.get("published", False)
+            published = exec_status.get("published", False) if isinstance(exec_status, dict) else False
+
+            # Check for events in the final state
+            events = final_state.get("events", [])
+
+            # Sum real token usage from the trace recorder's model_response events
+            input_tokens_total = 0
+            output_tokens_total = 0
+            model_call_count = 0
+            for event in trace_recorder.get_events_by_type("model_response"):
+                if event.tokens:
+                    input_tokens_total += event.tokens.get("input_tokens", 0)
+                    output_tokens_total += event.tokens.get("output_tokens", 0)
+                    model_call_count += 1
 
             return {
                 "obligations": obligations,
                 "route": route,
-                "input_tokens": final_state.execution_status.get("input_tokens", 0),
-                "output_tokens": final_state.execution_status.get("output_tokens", 0),
-                "active_ms": final_state.execution_status.get("active_ms", 0),
-                "wall_ms": final_state.execution_status.get("wall_ms", 0),
-                "cost_model": cost_model,
-                "cost_judge": cost_judge,
-                "cost_sandbox": cost_sandbox,
-                "cost_storage": cost_storage,
-                "cost_validator": cost_validator,
+                "input_tokens": input_tokens_total,
+                "output_tokens": output_tokens_total,
+                "model_call_count": model_call_count,
+                "active_ms": 0,
+                "wall_ms": 0,
+                "cost_model": "0",
+                "cost_judge": "0",
+                "cost_sandbox": "0",
+                "cost_storage": "0",
+                "cost_validator": "0",
                 "cost_total": cost_total,
-                "events": final_state.execution_status.get("events", ["completed"]),
+                "events": events if events else ["completed"],
                 "published": published,
             }
         finally:

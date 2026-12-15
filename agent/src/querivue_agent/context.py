@@ -32,8 +32,25 @@ from querivue_agent.runtime.graph_state import ActionOutcome
 from querivue_agent.contracts.evidence import TabularEvidence, ChartArtifact
 from querivue_agent.contracts.catalog import TableCatalog
 from querivue_agent.runtime.graph_state import RunState, EvidenceRegistryEntry
-from querivue_agent.contracts.actions import SQLAction, PythonAction, AnswerAction, ClarificationAction
+from querivue_agent.contracts.actions import (
+    SQLAction,
+    PythonAction,
+    AnswerAction,
+    ClarificationAction,
+    AnalysisConstraints,
+)
 from querivue_agent.contracts.content import Draft
+
+# Used as the SQLProducer constraints for registry-derived evidence in
+# builders that have no analysis action to borrow real constraints from.
+_EMPTY_CONSTRAINTS = AnalysisConstraints(
+    metric_definitions={},
+    filters=[],
+    date_windows=[],
+    analysis_timezone=None,
+    grain=None,
+    units={},
+)
 
 
 def _canonical_hash(obj: Any) -> Hash64:
@@ -146,6 +163,85 @@ def _extract_dependencies(
     return deps
 
 
+def _tabular_from_registry(
+    entry: EvidenceRegistryEntry,
+    run_state: RunState,
+    environment_manifest_id: UUID,
+    policy_version: str,
+    action_id: UUID | None = None,
+    constraints: Any = None,
+) -> TabularEvidence:
+    """Convert a registry entry into a minimal TabularEvidence for strict packets.
+
+    shortcut: only the first schema column is modeled (Int64Column, nullable) —
+    upgrade when a builder needs a richer multi-column schema.
+    """
+    from querivue_agent.contracts.evidence import (
+        EvidenceColumn,
+        TabularPreview,
+        Int64Column,
+        SQLProducer,
+    )
+    from querivue_agent.contracts.artifacts import ArtifactRef, Sha256
+    from querivue_agent.contracts.values import CanonicalUUID
+
+    col_name = next(iter(entry.schema.keys())) if entry.schema else "col_0"
+    fallback_column = EvidenceColumn(
+        ordinal=0,
+        name=col_name,
+        original_label=col_name,
+        original_ordinal=0,
+        type=Int64Column(tag="int64"),
+        nullable=True,
+    )
+    fallback_artifact = ArtifactRef(
+        artifact_id=entry.artifact_ref,
+        storage_ref=entry.artifact_ref,
+        media_type="application/vnd.apache.parquet",
+        size_bytes=0,
+        sha256=Sha256(entry.integrity_hash),
+        environment_manifest_id=str(environment_manifest_id),
+    )
+    fallback_producer = SQLProducer(
+        kind="sql",
+        run_id=CanonicalUUID(str(run_state.run_id)),
+        action_id=CanonicalUUID(str(action_id if action_id else uuid4())),
+        operation_id=CanonicalUUID(str(uuid4())),
+        attempt=1,
+        sql="SELECT 1",
+        parameters={},
+        table_ids=[],
+        input_evidence_ids=[],
+        constraints=constraints if constraints is not None else _EMPTY_CONSTRAINTS,
+        environment_manifest_id=CanonicalUUID(str(environment_manifest_id)),
+        policy_version=policy_version,
+    )
+    dependencies = [
+        {"dataset_id": str(dep), "snapshot_id": "00000000-0000-0000-0000-000000000000"}
+        for dep in entry.source_dependencies
+    ]
+    return TabularEvidence(
+        evidence_id=str(entry.evidence_id),
+        content_hash=entry.integrity_hash,
+        artifact=fallback_artifact,
+        columns=[fallback_column],
+        row_count=entry.row_count,
+        preview=TabularPreview(
+            columns=[fallback_column],
+            rows=[],
+            row_locators=[],
+            full_row_count=entry.row_count,
+            returned_row_count=0,
+            effective_limit=1,
+            ordering="unspecified",
+            truncated=True,
+            shortened_cells=[],
+        ),
+        producer=fallback_producer,
+        dependencies=dependencies,
+    )
+
+
 def build_supervisor_input(
     run_state: RunState,
     pending_tasks: list[Task],
@@ -160,11 +256,24 @@ def build_supervisor_input(
     base_snapshot = _build_base_snapshot(run_state)
     controls = _build_runtime_controls(run_state, "planning", environment_manifest_id, policy_version)
 
-    # Collect evidence from registry
-    evidence = [entry for entry in run_state.evidence.values() if entry.evidence_type == "tabular"]
+    # Collect evidence from registry; strict packets require TabularEvidence
+    evidence = [
+        _tabular_from_registry(entry, run_state, environment_manifest_id, policy_version)
+        for entry in run_state.evidence.values()
+        if entry.evidence_type == "tabular"
+    ]
     charts = [entry for entry in run_state.evidence.values() if entry.evidence_type == "chart"]
 
     dependencies = _extract_dependencies(evidence, charts)
+
+    # The catalog describes prepared datasets; its (dataset, snapshot) source
+    # pairs must be covered by the packet's dependencies or SupervisorInput
+    # validation rejects the packet.
+    catalog = list(getattr(run_state, "catalog", []) or [])
+    for table in catalog:
+        dependencies.append(
+            {"dataset_id": str(table.dataset_id), "snapshot_id": str(table.snapshot_id)}
+        )
 
     packet = _build_packet_metadata(
         base_snapshot_id=base_snapshot.snapshot_id,
@@ -189,7 +298,7 @@ def build_supervisor_input(
         outcomes=[run_state.get_outcome_by_action(outcome.action_id) for outcome in run_state.outcomes.values()],
         evidence=evidence,
         charts=charts,
-        catalog=[],
+        catalog=catalog,
         obligations=[],
         gaps=[],
         source_choices=[],
@@ -213,14 +322,18 @@ def build_sql_input(
     base_snapshot = _build_base_snapshot(run_state)
     controls = _build_runtime_controls(run_state, "analysis", environment_manifest_id, policy_version)
 
-    # Gather authorized evidence
+    # Gather authorized evidence (convert registry entries to strict TabularEvidence)
     evidence_ids = [UUID(eid) for eid in action.input_evidence_ids]
     authorized_evidence = []
     for eid in evidence_ids:
         entry = run_state.get_evidence_by_id(eid)
         if entry and entry.evidence_type == "tabular":
-            # Reconstruct TabularEvidence from registry
-            authorized_evidence.append(entry)
+            authorized_evidence.append(
+                _tabular_from_registry(
+                    entry, run_state, environment_manifest_id, policy_version,
+                    action_id=action.action_id, constraints=action.constraints,
+                )
+            )
 
     dependencies = _extract_dependencies(authorized_evidence, None)
     for table in tables:
@@ -292,67 +405,13 @@ def build_python_input(
                         continue
                 except Exception:
                     pass
-            # Fallback: create minimal TabularEvidence from registry entry
-            from querivue_agent.contracts.evidence import (
-                TabularEvidence, EvidenceColumn, TabularPreview, Int64Column, SQLProducer
+            # Fallback: minimal TabularEvidence from the registry entry
+            authorized_evidence.append(
+                _tabular_from_registry(
+                    entry, run_state, environment_manifest_id, policy_version,
+                    action_id=action.action_id, constraints=action.constraints,
+                )
             )
-            from querivue_agent.contracts.artifacts import ArtifactRef, Sha256
-            from querivue_agent.contracts.values import CanonicalUUID
-            # Use schema from registry entry to create a basic column
-            col_name = next(iter(entry.schema.keys())) if entry.schema else "col_0"
-            col_type_str = entry.schema.get(col_name, "int64")
-            fallback_column = EvidenceColumn(
-                ordinal=0,
-                name=col_name,
-                original_label=col_name,
-                original_ordinal=0,
-                type=Int64Column(tag="int64"),
-                nullable=True,
-            )
-            # Create a minimal ArtifactRef from the registry entry's artifact_ref
-            fallback_artifact = ArtifactRef(
-                artifact_id=entry.artifact_ref,
-                storage_ref=entry.artifact_ref,
-                media_type="application/vnd.apache.parquet",
-                size_bytes=0,
-                sha256=Sha256(entry.integrity_hash),
-                environment_manifest_id=str(environment_manifest_id),
-            )
-            # Create a minimal SQLProducer for the fallback evidence
-            fallback_producer = SQLProducer(
-                kind="sql",
-                run_id=CanonicalUUID(str(run_state.run_id)),
-                action_id=CanonicalUUID(str(action.action_id)),
-                operation_id=CanonicalUUID(str(uuid4())),
-                attempt=1,
-                sql="SELECT 1",
-                parameters={},
-                table_ids=[],
-                input_evidence_ids=[],
-                constraints=action.constraints,
-                environment_manifest_id=CanonicalUUID(str(environment_manifest_id)),
-                policy_version=policy_version,
-            )
-            authorized_evidence.append(TabularEvidence(
-                evidence_id=str(entry.evidence_id),
-                content_hash=entry.integrity_hash,
-                artifact=fallback_artifact,
-                columns=[fallback_column],
-                row_count=entry.row_count,
-                preview=TabularPreview(
-                    columns=[fallback_column],
-                    rows=[],
-                    row_locators=[],
-                    full_row_count=entry.row_count,
-                    returned_row_count=0,
-                    effective_limit=1,
-                    ordering="unspecified",
-                    truncated=True,
-                    shortened_cells=[],
-                ),
-                producer=fallback_producer,
-                dependencies=[{"dataset_id": str(dep), "snapshot_id": "00000000-0000-0000-0000-000000000000"} for dep in entry.source_dependencies],
-            ))
 
     dependencies = _extract_dependencies(authorized_evidence, None)
 
@@ -398,7 +457,7 @@ def build_answer_input(
     base_snapshot = _build_base_snapshot(run_state)
     controls = _build_runtime_controls(run_state, "answer", environment_manifest_id, policy_version)
 
-    # Gather all evidence from outcomes
+    # Gather all evidence from outcomes (convert registry entries to strict TabularEvidence)
     evidence = []
     charts = []
     for outcome in run_state.outcomes.values():
@@ -406,7 +465,12 @@ def build_answer_input(
             entry = run_state.get_evidence_by_id(eid)
             if entry:
                 if entry.evidence_type == "tabular":
-                    evidence.append(entry)
+                    evidence.append(
+                        _tabular_from_registry(
+                            entry, run_state, environment_manifest_id, policy_version,
+                            action_id=action.action_id,
+                        )
+                    )
                 elif entry.evidence_type == "chart":
                     charts.append(entry)
 
@@ -523,7 +587,12 @@ def build_clarification_input(
     for eid in action.input_evidence_ids:
         entry = run_state.get_evidence_by_id(UUID(eid))
         if entry and entry.evidence_type == "tabular":
-            evidence.append(entry)
+            evidence.append(
+                _tabular_from_registry(
+                    entry, run_state, environment_manifest_id, policy_version,
+                    action_id=action.action_id,
+                )
+            )
 
     dependencies = _extract_dependencies(evidence, None)
     for choice in source_choices:

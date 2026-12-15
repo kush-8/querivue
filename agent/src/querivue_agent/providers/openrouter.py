@@ -44,11 +44,14 @@ class OpenRouterProvider(ModelProvider):
             provider_param["allow_fallbacks"] = False
 
         # Create langchain model
+        # Note: langchain-openrouter timeout is in milliseconds
+        # Use generous timeout for live evaluation tests
         self._client = ChatOpenRouter(
             model=model_id,
-            api_key=self._api_key,
-            base_url=self._base_url,
+            openrouter_api_key=self._api_key,
+            openrouter_api_base=self._base_url,
             openrouter_provider=provider_param if provider_param else None,
+            request_timeout=1800_000, max_retries=3,
         )
 
     @property

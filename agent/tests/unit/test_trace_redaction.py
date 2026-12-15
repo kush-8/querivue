@@ -9,6 +9,12 @@ from unittest.mock import MagicMock
 
 import pytest
 
+import querivue_agent.runtime.langsmith_export as langsmith_export_module
+import querivue_agent.runtime.trace as trace_module
+from querivue_agent.runtime.langsmith_export import (
+    LangSmithExporter,
+    is_langsmith_export_enabled,
+)
 from querivue_agent.runtime.trace import (
     TraceEvent,
     TraceSpan,
@@ -531,20 +537,221 @@ class TestTraceRedaction:
         assert "arguments" not in events[0].payload
         assert events[0].payload["arguments_keys"] == ["sql", "params"]
 
-    def test_hosted_export_separate_from_local(self) -> None:
-        """Hosted export should be explicitly gated and separate from local trace."""
-        # This test documents the architecture: local trace recorder captures everything
-        # Hosted export (LangSmith, etc.) is a separate explicit activation
-        recorder = create_trace_recorder("run-123")
-        recorder.record_event(event_type="run_start", payload={"config": "full"})
+    def test_hosted_export_requires_exact_opt_in(self, monkeypatch) -> None:
+        """A key alone or conflicting project routing must not activate export."""
+        for name in (
+            "LANGSMITH_ENABLED",
+            "LANGSMITH_DISABLED",
+            "LANGSMITH_API_KEY",
+            "LANGSMITH_AGENT_ID",
+            "LANGSMITH_AGENT_ENVIRONMENT",
+            "LANGSMITH_PROJECT",
+            "LANGCHAIN_PROJECT",
+        ):
+            monkeypatch.delenv(name, raising=False)
 
-        # Local trace has full detail
-        local_events = recorder.get_events()
-        assert len(local_events) == 1
+        monkeypatch.setenv("LANGSMITH_API_KEY", "not-a-real-key")
+        assert is_langsmith_export_enabled() is False
 
-        # Hosted export would be a separate mechanism with its own gate
-        # This test ensures the architecture supports this separation
-        assert True  # Architecture test - no code to verify, just documenting intent
+        monkeypatch.setenv("LANGSMITH_ENABLED", "1")
+        monkeypatch.setenv("LANGSMITH_AGENT_ID", "querivue")
+        monkeypatch.setenv("LANGSMITH_AGENT_ENVIRONMENT", "local")
+        assert is_langsmith_export_enabled() is True
+
+        monkeypatch.setenv("LANGSMITH_PROJECT", "conflicting-project")
+        assert is_langsmith_export_enabled() is False
+
+        monkeypatch.delenv("LANGSMITH_PROJECT")
+        monkeypatch.setenv("LANGSMITH_DISABLED", "1")
+        assert is_langsmith_export_enabled() is False
+
+    def test_hosted_payload_uses_only_fixed_scalar_allowlist(
+        self, monkeypatch, capsys
+    ) -> None:
+        """Forbidden source values never reach the SDK call, output, or errors."""
+        forbidden = "FORBIDDEN_question_cell_sql_code_credential_path_url_history_error"
+        for name, value in (
+            ("LANGSMITH_ENABLED", "1"),
+            ("LANGSMITH_API_KEY", "not-a-real-key"),
+            ("LANGSMITH_AGENT_ID", "querivue"),
+            ("LANGSMITH_AGENT_ENVIRONMENT", "local"),
+        ):
+            monkeypatch.setenv(name, value)
+        monkeypatch.delenv("LANGSMITH_PROJECT", raising=False)
+        monkeypatch.delenv("LANGCHAIN_PROJECT", raising=False)
+        monkeypatch.delenv("LANGSMITH_DISABLED", raising=False)
+
+        client = MagicMock()
+        exporter = LangSmithExporter(client=client)
+        event = TraceEvent(
+            event_id=forbidden,
+            timestamp=forbidden,
+            run_id=forbidden,
+            invocation_id=forbidden,
+            event_type="error",
+            payload={
+                "question": forbidden,
+                "cell": forbidden,
+                "sql": forbidden,
+                "code": forbidden,
+                "credential": forbidden,
+                "path": forbidden,
+                "url": forbidden,
+                "private_history": [forbidden],
+                "error_message": forbidden,
+                "result_summary": {"nested": forbidden},
+                "rows": 3,
+                "success": False,
+            },
+            duration_ms=7,
+            tokens={"input_tokens": 11, forbidden: 99},
+            cost_usd="0.25",
+        )
+
+        assert exporter.export_run([event]) == 1
+        wire_payload = client.create_run.call_args.kwargs
+        assert forbidden not in json.dumps(wire_payload, default=str)
+        assert wire_payload["inputs"] == {}
+        assert wire_payload["outputs"] == {
+            "total_events": 1,
+            "events": [
+                {
+                    "event_type": "error",
+                    "rows": 3,
+                    "success": False,
+                    "duration_ms": 7,
+                    "tokens_input_tokens": 11,
+                    "cost_usd": "0.25",
+                }
+            ],
+        }
+        client.flush.assert_called_once_with(timeout=5.0)
+        captured = capsys.readouterr()
+        assert forbidden not in captured.out
+        assert forbidden not in captured.err
+
+    def test_exporter_pins_private_direct_us_client_configuration(
+        self, monkeypatch
+    ) -> None:
+        """Ambient endpoint, batching, runtime metadata, or OTEL cannot alter export."""
+        for name, value in (
+            ("LANGSMITH_ENABLED", "1"),
+            ("LANGSMITH_API_KEY", "not-a-real-key"),
+            ("LANGSMITH_AGENT_ID", "querivue"),
+            ("LANGSMITH_AGENT_ENVIRONMENT", "local"),
+        ):
+            monkeypatch.setenv(name, value)
+        for name in ("LANGSMITH_DISABLED", "LANGSMITH_PROJECT", "LANGCHAIN_PROJECT"):
+            monkeypatch.delenv(name, raising=False)
+        client_factory = MagicMock()
+        monkeypatch.setattr(langsmith_export_module, "LangSmithClient", client_factory)
+
+        exporter = LangSmithExporter()
+
+        assert exporter._client is client_factory.return_value
+        assert client_factory.call_args.kwargs == {
+            "api_url": "https://api.smith.langchain.com",
+            "api_key": "not-a-real-key",
+            "auto_batch_tracing": False,
+            "omit_traced_runtime_info": True,
+            "info": {},
+            "timeout_ms": 5_000,
+            "tracing_mode": "langsmith",
+        }
+
+    def test_hosted_root_has_fixed_status_and_completion_times(
+        self, monkeypatch
+    ) -> None:
+        """The hosted root is completed and exposes only a fixed run status."""
+        for name, value in (
+            ("LANGSMITH_ENABLED", "1"),
+            ("LANGSMITH_API_KEY", "not-a-real-key"),
+            ("LANGSMITH_AGENT_ID", "querivue"),
+            ("LANGSMITH_AGENT_ENVIRONMENT", "local"),
+        ):
+            monkeypatch.setenv(name, value)
+        for name in ("LANGSMITH_DISABLED", "LANGSMITH_PROJECT", "LANGCHAIN_PROJECT"):
+            monkeypatch.delenv(name, raising=False)
+
+        client = MagicMock()
+        exporter = LangSmithExporter(client=client)
+        events = [
+            TraceEvent(
+                event_id="1",
+                timestamp="2026-01-01T00:00:00Z",
+                run_id="run-1",
+                invocation_id=None,
+                event_type="run_start",
+                payload={"status": "started"},
+            ),
+            TraceEvent(
+                event_id="2",
+                timestamp="2026-01-01T00:00:01Z",
+                run_id="run-1",
+                invocation_id=None,
+                event_type="run_end",
+                payload={"status": "failed", "error_message": "private source text"},
+            ),
+        ]
+
+        assert exporter.export_run(events) == 2
+        wire_payload = client.create_run.call_args.kwargs
+        assert wire_payload["start_time"].isoformat() == "2026-01-01T00:00:00+00:00"
+        assert wire_payload["end_time"].isoformat() == "2026-01-01T00:00:01+00:00"
+        assert wire_payload["outputs"]["events"] == [
+            {"event_type": "run_start", "status": "started"},
+            {"event_type": "run_end", "status": "failed"},
+        ]
+
+    def test_invalid_hosted_shapes_are_dropped_without_losing_the_run(
+        self, monkeypatch
+    ) -> None:
+        """Unhashable event types and statuses cannot abort export."""
+        for name, value in (
+            ("LANGSMITH_ENABLED", "1"),
+            ("LANGSMITH_API_KEY", "not-a-real-key"),
+            ("LANGSMITH_AGENT_ID", "querivue"),
+            ("LANGSMITH_AGENT_ENVIRONMENT", "local"),
+        ):
+            monkeypatch.setenv(name, value)
+        for name in ("LANGSMITH_DISABLED", "LANGSMITH_PROJECT", "LANGCHAIN_PROJECT"):
+            monkeypatch.delenv(name, raising=False)
+
+        invalid_type = MagicMock(event_type=[], timestamp=None)
+        invalid_status = MagicMock(
+            event_type="run_end",
+            timestamp=None,
+            payload={"status": ["completed"]},
+            duration_ms=None,
+            tokens=None,
+            cost_usd=None,
+        )
+        client = MagicMock()
+        exporter = LangSmithExporter(client=client)
+
+        assert exporter.export_run([invalid_type, invalid_status]) == 1
+        assert client.create_run.call_args.kwargs["outputs"]["events"] == [
+            {"event_type": "run_end"}
+        ]
+
+    def test_save_persists_locally_before_isolated_hosted_failure(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        """A hosted failure cannot remove or change the local trace result."""
+        recorder = create_trace_recorder("run-123", tmp_path)
+        recorder.record_event(
+            event_type="run_start", payload={"question": "local-only detail"}
+        )
+        exporter = MagicMock()
+        exporter.export_run.side_effect = RuntimeError("hosted failure")
+        recorder._langsmith_exporter = exporter
+        monkeypatch.setattr(trace_module, "is_langsmith_export_enabled", lambda: True)
+
+        trace_file = recorder.save()
+
+        assert trace_file.exists()
+        assert "local-only detail" in trace_file.read_text(encoding="utf-8")
+        exporter.export_run.assert_called_once_with(recorder.get_events())
 
 
 if __name__ == "__main__":

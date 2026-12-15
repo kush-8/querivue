@@ -16,7 +16,9 @@ Including another URLconf
 """
 from django.contrib import admin
 from django.urls import path
+from storage.views import artifact_content
 
 urlpatterns = [
+    path('api/v1/projects/<uuid:project_id>/artifacts/<uuid:artifact_id>/content/', artifact_content, name='artifact-content'),
     path('admin/', admin.site.urls),
 ]

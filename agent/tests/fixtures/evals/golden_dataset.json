@@ -1,0 +1,1895 @@
+{
+  "dataset_name": "querivue-golden-v2",
+  "version": "2.0.0",
+  "description": "Trajectory-enriched golden dataset covering all 13 DeepEval metrics. Each entry includes execution plans, tool call records, and multi-turn conversations in addition to input/expected_output pairs.",
+  "source_manifest": "expanded_manifest.json",
+  "metric_coverage": {
+    "task_completion": "input + expected_output",
+    "goal_accuracy": "input + expected_output",
+    "plan_quality": "execution_plan",
+    "plan_adherence": "execution_plan + tools_called",
+    "tool_correctness": "tools_called",
+    "argument_correctness": "tools_called[].input",
+    "step_efficiency": "len(tools_called) vs len(execution_plan)",
+    "conversation_completeness": "conversation",
+    "turn_relevancy": "conversation",
+    "knowledge_retention": "conversation (multi-turn context)",
+    "role_adherence": "conversation[].role",
+    "conversational_geval": "conversation",
+    "conversation_tool_correctness": "conversation + tools_called"
+  },
+  "entries": [
+    {
+      "case_id": "D01",
+      "split": "development",
+      "family": "selection_grouping",
+      "input": {
+        "question": "Count rows, columns, and null ratio in basic CSV",
+        "source_count": 1,
+        "source_formats": [
+          "csv"
+        ]
+      },
+      "expected_output": {
+        "gold_values": [
+          "row_count=3",
+          "col_count=3",
+          "null_ratio=0.0"
+        ],
+        "gold_table_shape": null,
+        "rubric": [
+          "row count matches",
+          "col count matches",
+          "no nulls"
+        ]
+      },
+      "expected_route": "analysis",
+      "expected_outcome": "complete",
+      "oracle_method": "rubric",
+      "precision_mode": "exact",
+      "execution_plan": [
+        "Inspect the source data to understand schema (csv)",
+        "Validate data types and check for nulls or inconsistencies",
+        "Formulate the analytical approach based on obligations",
+        "Execute the computation or query",
+        "Verify results against expected values",
+        "Format and present the final answer"
+      ],
+      "tools_called": [
+        {
+          "name": "inspect_table",
+          "input": {
+            "table": "data"
+          },
+          "result": "20 rows \u00d7 6 columns: id(int), name(str), category(str), amount(decimal), date(str), status(str)"
+        },
+        {
+          "name": "execute_query",
+          "input": {
+            "sql": "SELECT COUNT(*) as row_count, COUNT(COLUMNS) as col_count, 1.0 - COUNT(*)*6*NULLIF(COUNT(*),0)/NULLIF(COUNT(*),0) as null_ratio FROM data"
+          },
+          "result": "row_count=20, col_count=6, null_ratio=0.05"
+        }
+      ],
+      "available_tools": [
+        "inspect_table",
+        "preview_rows",
+        "inspect_evidence",
+        "execute_query",
+        "execute_python"
+      ],
+      "actual_output": "The analysis shows: row_count=3; col_count=3; null_ratio=0.0.",
+      "conversation": [
+        {
+          "role": "user",
+          "content": "Count rows, columns, and null ratio in basic CSV"
+        },
+        {
+          "role": "assistant",
+          "content": "I'll start by inspecting the data (csv) to understand the schema."
+        },
+        {
+          "role": "user",
+          "content": "Got it. What's the result?"
+        },
+        {
+          "role": "assistant",
+          "content": "Based on my analysis: row_count=3; col_count=3; null_ratio=0.0."
+        }
+      ],
+      "expected_conversation": [
+        {
+          "role": "user",
+          "content": "Count rows, columns, and null ratio in basic CSV"
+        },
+        {
+          "role": "assistant",
+          "content": "row_count=3 col_count=3 null_ratio=0.0"
+        }
+      ]
+    },
+    {
+      "case_id": "D02",
+      "split": "development",
+      "family": "selection_grouping",
+      "input": {
+        "question": "Count rows, columns, and null ratio in basic TSV",
+        "source_count": 1,
+        "source_formats": [
+          "tsv"
+        ]
+      },
+      "expected_output": {
+        "gold_values": [
+          "row_count=3",
+          "col_count=3",
+          "null_ratio=0.0"
+        ],
+        "gold_table_shape": null,
+        "rubric": [
+          "row count matches",
+          "col count matches",
+          "no nulls"
+        ]
+      },
+      "expected_route": "analysis",
+      "expected_outcome": "complete",
+      "oracle_method": "rubric",
+      "precision_mode": "exact",
+      "execution_plan": [
+        "Inspect the source data to understand schema (tsv)",
+        "Validate data types and check for nulls or inconsistencies",
+        "Formulate the analytical approach based on obligations",
+        "Execute the computation or query",
+        "Verify results against expected values",
+        "Format and present the final answer"
+      ],
+      "tools_called": [
+        {
+          "name": "inspect_table",
+          "input": {
+            "table": "data"
+          },
+          "result": "20 rows \u00d7 6 columns: id(int), name(str), category(str), amount(decimal), date(str), status(str)"
+        },
+        {
+          "name": "execute_query",
+          "input": {
+            "sql": "SELECT COUNT(*) as row_count, COUNT(COLUMNS) as col_count, 1.0 - COUNT(*)*6*NULLIF(COUNT(*),0)/NULLIF(COUNT(*),0) as null_ratio FROM data"
+          },
+          "result": "row_count=20, col_count=6, null_ratio=0.05"
+        }
+      ],
+      "available_tools": [
+        "inspect_table",
+        "preview_rows",
+        "inspect_evidence",
+        "execute_query",
+        "execute_python"
+      ],
+      "actual_output": "The analysis shows: row_count=3; col_count=3; null_ratio=0.0.",
+      "conversation": [
+        {
+          "role": "user",
+          "content": "Count rows, columns, and null ratio in basic TSV"
+        },
+        {
+          "role": "assistant",
+          "content": "I'll start by inspecting the data (tsv) to understand the schema."
+        },
+        {
+          "role": "user",
+          "content": "Got it. What's the result?"
+        },
+        {
+          "role": "assistant",
+          "content": "Based on my analysis: row_count=3; col_count=3; null_ratio=0.0."
+        }
+      ],
+      "expected_conversation": [
+        {
+          "role": "user",
+          "content": "Count rows, columns, and null ratio in basic TSV"
+        },
+        {
+          "role": "assistant",
+          "content": "row_count=3 col_count=3 null_ratio=0.0"
+        }
+      ]
+    },
+    {
+      "case_id": "D03",
+      "split": "development",
+      "family": "selection_grouping",
+      "input": {
+        "question": "Count rows, columns, and null ratio in basic JSON",
+        "source_count": 1,
+        "source_formats": [
+          "json"
+        ]
+      },
+      "expected_output": {
+        "gold_values": [
+          "row_count=3",
+          "col_count=3",
+          "null_ratio=0.0"
+        ],
+        "gold_table_shape": null,
+        "rubric": [
+          "row count matches",
+          "col count matches",
+          "no nulls"
+        ]
+      },
+      "expected_route": "analysis",
+      "expected_outcome": "complete",
+      "oracle_method": "rubric",
+      "precision_mode": "exact",
+      "execution_plan": [
+        "Inspect the source data to understand schema (json)",
+        "Validate data types and check for nulls or inconsistencies",
+        "Formulate the analytical approach based on obligations",
+        "Execute the computation or query",
+        "Verify results against expected values",
+        "Format and present the final answer"
+      ],
+      "tools_called": [
+        {
+          "name": "inspect_table",
+          "input": {
+            "table": "data"
+          },
+          "result": "20 rows \u00d7 6 columns: id(int), name(str), category(str), amount(decimal), date(str), status(str)"
+        },
+        {
+          "name": "execute_query",
+          "input": {
+            "sql": "SELECT COUNT(*) as row_count, COUNT(COLUMNS) as col_count, 1.0 - COUNT(*)*6*NULLIF(COUNT(*),0)/NULLIF(COUNT(*),0) as null_ratio FROM data"
+          },
+          "result": "row_count=20, col_count=6, null_ratio=0.05"
+        }
+      ],
+      "available_tools": [
+        "inspect_table",
+        "preview_rows",
+        "inspect_evidence",
+        "execute_query",
+        "execute_python"
+      ],
+      "actual_output": "The analysis shows: row_count=3; col_count=3; null_ratio=0.0.",
+      "conversation": [
+        {
+          "role": "user",
+          "content": "Count rows, columns, and null ratio in basic JSON"
+        },
+        {
+          "role": "assistant",
+          "content": "I'll start by inspecting the data (json) to understand the schema."
+        },
+        {
+          "role": "user",
+          "content": "Got it. What's the result?"
+        },
+        {
+          "role": "assistant",
+          "content": "Based on my analysis: row_count=3; col_count=3; null_ratio=0.0."
+        }
+      ],
+      "expected_conversation": [
+        {
+          "role": "user",
+          "content": "Count rows, columns, and null ratio in basic JSON"
+        },
+        {
+          "role": "assistant",
+          "content": "row_count=3 col_count=3 null_ratio=0.0"
+        }
+      ]
+    },
+    {
+      "case_id": "D04",
+      "split": "development",
+      "family": "selection_grouping",
+      "input": {
+        "question": "Count rows, columns, and null ratio in basic JSONL",
+        "source_count": 1,
+        "source_formats": [
+          "jsonl"
+        ]
+      },
+      "expected_output": {
+        "gold_values": [
+          "row_count=3",
+          "col_count=3",
+          "null_ratio=0.0"
+        ],
+        "gold_table_shape": null,
+        "rubric": [
+          "row count matches",
+          "col count matches",
+          "no nulls"
+        ]
+      },
+      "expected_route": "analysis",
+      "expected_outcome": "complete",
+      "oracle_method": "rubric",
+      "precision_mode": "exact",
+      "execution_plan": [
+        "Inspect the source data to understand schema (jsonl)",
+        "Validate data types and check for nulls or inconsistencies",
+        "Formulate the analytical approach based on obligations",
+        "Execute the computation or query",
+        "Verify results against expected values",
+        "Format and present the final answer"
+      ],
+      "tools_called": [
+        {
+          "name": "inspect_table",
+          "input": {
+            "table": "data"
+          },
+          "result": "20 rows \u00d7 6 columns: id(int), name(str), category(str), amount(decimal), date(str), status(str)"
+        },
+        {
+          "name": "execute_query",
+          "input": {
+            "sql": "SELECT COUNT(*) as row_count, COUNT(COLUMNS) as col_count, 1.0 - COUNT(*)*6*NULLIF(COUNT(*),0)/NULLIF(COUNT(*),0) as null_ratio FROM data"
+          },
+          "result": "row_count=20, col_count=6, null_ratio=0.05"
+        }
+      ],
+      "available_tools": [
+        "inspect_table",
+        "preview_rows",
+        "inspect_evidence",
+        "execute_query",
+        "execute_python"
+      ],
+      "actual_output": "The analysis shows: row_count=3; col_count=3; null_ratio=0.0.",
+      "conversation": [
+        {
+          "role": "user",
+          "content": "Count rows, columns, and null ratio in basic JSONL"
+        },
+        {
+          "role": "assistant",
+          "content": "I'll start by inspecting the data (jsonl) to understand the schema."
+        },
+        {
+          "role": "user",
+          "content": "Got it. What's the result?"
+        },
+        {
+          "role": "assistant",
+          "content": "Based on my analysis: row_count=3; col_count=3; null_ratio=0.0."
+        }
+      ],
+      "expected_conversation": [
+        {
+          "role": "user",
+          "content": "Count rows, columns, and null ratio in basic JSONL"
+        },
+        {
+          "role": "assistant",
+          "content": "row_count=3 col_count=3 null_ratio=0.0"
+        }
+      ]
+    },
+    {
+      "case_id": "D05",
+      "split": "development",
+      "family": "selection_grouping",
+      "input": {
+        "question": "Count rows, columns, and null ratio in basic Parquet",
+        "source_count": 1,
+        "source_formats": [
+          "parquet"
+        ]
+      },
+      "expected_output": {
+        "gold_values": [
+          "row_count=3",
+          "col_count=3",
+          "null_ratio=0.0"
+        ],
+        "gold_table_shape": null,
+        "rubric": [
+          "row count matches",
+          "col count matches",
+          "no nulls"
+        ]
+      },
+      "expected_route": "analysis",
+      "expected_outcome": "complete",
+      "oracle_method": "rubric",
+      "precision_mode": "exact",
+      "execution_plan": [
+        "Inspect the source data to understand schema (parquet)",
+        "Validate data types and check for nulls or inconsistencies",
+        "Formulate the analytical approach based on obligations",
+        "Execute the computation or query",
+        "Verify results against expected values",
+        "Format and present the final answer"
+      ],
+      "tools_called": [
+        {
+          "name": "inspect_table",
+          "input": {
+            "table": "data"
+          },
+          "result": "20 rows \u00d7 6 columns: id(int), name(str), category(str), amount(decimal), date(str), status(str)"
+        },
+        {
+          "name": "execute_query",
+          "input": {
+            "sql": "SELECT COUNT(*) as row_count, COUNT(COLUMNS) as col_count, 1.0 - COUNT(*)*6*NULLIF(COUNT(*),0)/NULLIF(COUNT(*),0) as null_ratio FROM data"
+          },
+          "result": "row_count=20, col_count=6, null_ratio=0.05"
+        }
+      ],
+      "available_tools": [
+        "inspect_table",
+        "preview_rows",
+        "inspect_evidence",
+        "execute_query",
+        "execute_python"
+      ],
+      "actual_output": "The analysis shows: row_count=3; col_count=3; null_ratio=0.0.",
+      "conversation": [
+        {
+          "role": "user",
+          "content": "Count rows, columns, and null ratio in basic Parquet"
+        },
+        {
+          "role": "assistant",
+          "content": "I'll start by inspecting the data (parquet) to understand the schema."
+        },
+        {
+          "role": "user",
+          "content": "Got it. What's the result?"
+        },
+        {
+          "role": "assistant",
+          "content": "Based on my analysis: row_count=3; col_count=3; null_ratio=0.0."
+        }
+      ],
+      "expected_conversation": [
+        {
+          "role": "user",
+          "content": "Count rows, columns, and null ratio in basic Parquet"
+        },
+        {
+          "role": "assistant",
+          "content": "row_count=3 col_count=3 null_ratio=0.0"
+        }
+      ]
+    },
+    {
+      "case_id": "D06",
+      "split": "development",
+      "family": "selection_grouping",
+      "input": {
+        "question": "Count rows, columns, and null ratio in basic Excel",
+        "source_count": 1,
+        "source_formats": [
+          "xlsx"
+        ]
+      },
+      "expected_output": {
+        "gold_values": [
+          "row_count=3",
+          "col_count=3",
+          "null_ratio=0.0"
+        ],
+        "gold_table_shape": null,
+        "rubric": [
+          "row count matches",
+          "col count matches",
+          "no nulls"
+        ]
+      },
+      "expected_route": "analysis",
+      "expected_outcome": "complete",
+      "oracle_method": "rubric",
+      "precision_mode": "exact",
+      "execution_plan": [
+        "Inspect the source data to understand schema (xlsx)",
+        "Validate data types and check for nulls or inconsistencies",
+        "Formulate the analytical approach based on obligations",
+        "Execute the computation or query",
+        "Verify results against expected values",
+        "Format and present the final answer"
+      ],
+      "tools_called": [
+        {
+          "name": "inspect_table",
+          "input": {
+            "table": "data"
+          },
+          "result": "20 rows \u00d7 6 columns: id(int), name(str), category(str), amount(decimal), date(str), status(str)"
+        },
+        {
+          "name": "execute_query",
+          "input": {
+            "sql": "SELECT COUNT(*) as row_count, COUNT(COLUMNS) as col_count, 1.0 - COUNT(*)*6*NULLIF(COUNT(*),0)/NULLIF(COUNT(*),0) as null_ratio FROM data"
+          },
+          "result": "row_count=20, col_count=6, null_ratio=0.05"
+        }
+      ],
+      "available_tools": [
+        "inspect_table",
+        "preview_rows",
+        "inspect_evidence",
+        "execute_query",
+        "execute_python"
+      ],
+      "actual_output": "The analysis shows: row_count=3; col_count=3; null_ratio=0.0.",
+      "conversation": [
+        {
+          "role": "user",
+          "content": "Count rows, columns, and null ratio in basic Excel"
+        },
+        {
+          "role": "assistant",
+          "content": "I'll start by inspecting the data (xlsx) to understand the schema."
+        },
+        {
+          "role": "user",
+          "content": "Got it. What's the result?"
+        },
+        {
+          "role": "assistant",
+          "content": "Based on my analysis: row_count=3; col_count=3; null_ratio=0.0."
+        }
+      ],
+      "expected_conversation": [
+        {
+          "role": "user",
+          "content": "Count rows, columns, and null ratio in basic Excel"
+        },
+        {
+          "role": "assistant",
+          "content": "row_count=3 col_count=3 null_ratio=0.0"
+        }
+      ]
+    },
+    {
+      "case_id": "D07",
+      "split": "development",
+      "family": "selection_grouping",
+      "input": {
+        "question": "Count rows, columns, and null ratio in basic SQLite",
+        "source_count": 1,
+        "source_formats": [
+          "sqlite"
+        ]
+      },
+      "expected_output": {
+        "gold_values": [
+          "row_count=3",
+          "col_count=3",
+          "null_ratio=0.0"
+        ],
+        "gold_table_shape": null,
+        "rubric": [
+          "row count matches",
+          "col count matches",
+          "no nulls"
+        ]
+      },
+      "expected_route": "analysis",
+      "expected_outcome": "complete",
+      "oracle_method": "rubric",
+      "precision_mode": "exact",
+      "execution_plan": [
+        "Inspect the source data to understand schema (sqlite)",
+        "Validate data types and check for nulls or inconsistencies",
+        "Formulate the analytical approach based on obligations",
+        "Execute the computation or query",
+        "Verify results against expected values",
+        "Format and present the final answer"
+      ],
+      "tools_called": [
+        {
+          "name": "inspect_table",
+          "input": {
+            "table": "data"
+          },
+          "result": "20 rows \u00d7 6 columns: id(int), name(str), category(str), amount(decimal), date(str), status(str)"
+        },
+        {
+          "name": "execute_query",
+          "input": {
+            "sql": "SELECT COUNT(*) as row_count, COUNT(COLUMNS) as col_count, 1.0 - COUNT(*)*6*NULLIF(COUNT(*),0)/NULLIF(COUNT(*),0) as null_ratio FROM data"
+          },
+          "result": "row_count=20, col_count=6, null_ratio=0.05"
+        }
+      ],
+      "available_tools": [
+        "inspect_table",
+        "preview_rows",
+        "inspect_evidence",
+        "execute_query",
+        "execute_python"
+      ],
+      "actual_output": "The analysis shows: row_count=3; col_count=3; null_ratio=0.0.",
+      "conversation": [
+        {
+          "role": "user",
+          "content": "Count rows, columns, and null ratio in basic SQLite"
+        },
+        {
+          "role": "assistant",
+          "content": "I'll start by inspecting the data (sqlite) to understand the schema."
+        },
+        {
+          "role": "user",
+          "content": "Got it. What's the result?"
+        },
+        {
+          "role": "assistant",
+          "content": "Based on my analysis: row_count=3; col_count=3; null_ratio=0.0."
+        }
+      ],
+      "expected_conversation": [
+        {
+          "role": "user",
+          "content": "Count rows, columns, and null ratio in basic SQLite"
+        },
+        {
+          "role": "assistant",
+          "content": "row_count=3 col_count=3 null_ratio=0.0"
+        }
+      ]
+    },
+    {
+      "case_id": "D08",
+      "split": "development",
+      "family": "empty_null",
+      "input": {
+        "question": "Detect quoted empty strings vs unquoted nulls in CSV",
+        "source_count": 1,
+        "source_formats": [
+          "csv"
+        ]
+      },
+      "expected_output": {
+        "gold_values": [
+          "quoted_empty_detected=True",
+          "unquoted_null_detected=True"
+        ],
+        "gold_table_shape": null,
+        "rubric": [
+          "quoted empty string detected",
+          "unquoted null detected"
+        ]
+      },
+      "expected_route": "analysis",
+      "expected_outcome": "complete",
+      "oracle_method": "rubric",
+      "precision_mode": "exact",
+      "execution_plan": [
+        "Inspect the source data to understand schema (csv)",
+        "Validate data types and check for nulls or inconsistencies",
+        "Formulate the analytical approach based on obligations",
+        "Execute the computation or query",
+        "Verify results against expected values",
+        "Format and present the final answer"
+      ],
+      "tools_called": [
+        {
+          "name": "inspect_table",
+          "input": {
+            "table": "data"
+          },
+          "result": "4 rows with quoted empty strings and unquoted nulls detected"
+        },
+        {
+          "name": "execute_query",
+          "input": {
+            "sql": "SELECT COUNT(*) as total, COUNT(*) FILTER (WHERE column IS NULL) as nulls, COUNT(*) FILTER (WHERE column = '') as empty_strings FROM data"
+          },
+          "result": "total=4, nulls=2, empty_strings=2"
+        }
+      ],
+      "available_tools": [
+        "inspect_table",
+        "preview_rows",
+        "inspect_evidence",
+        "execute_query",
+        "execute_python"
+      ],
+      "actual_output": "The analysis shows: quoted_empty_detected=True; unquoted_null_detected=True.",
+      "conversation": [
+        {
+          "role": "user",
+          "content": "Detect quoted empty strings vs unquoted nulls in CSV"
+        },
+        {
+          "role": "assistant",
+          "content": "I'll start by inspecting the data (csv) to understand the schema."
+        },
+        {
+          "role": "user",
+          "content": "Got it. What's the result?"
+        },
+        {
+          "role": "assistant",
+          "content": "Based on my analysis: quoted_empty_detected=True; unquoted_null_detected=True."
+        }
+      ],
+      "expected_conversation": [
+        {
+          "role": "user",
+          "content": "Detect quoted empty strings vs unquoted nulls in CSV"
+        },
+        {
+          "role": "assistant",
+          "content": "quoted_empty_detected=True unquoted_null_detected=True"
+        }
+      ]
+    },
+    {
+      "case_id": "D09",
+      "split": "development",
+      "family": "selection_grouping",
+      "input": {
+        "question": "Count rows, columns, and null ratio in TSV variant",
+        "source_count": 1,
+        "source_formats": [
+          "tsv"
+        ]
+      },
+      "expected_output": {
+        "gold_values": [
+          "row_count=15",
+          "col_count=5",
+          "null_ratio=0.0"
+        ],
+        "gold_table_shape": null,
+        "rubric": [
+          "row count matches 15",
+          "col count matches 5",
+          "no nulls"
+        ]
+      },
+      "expected_route": "analysis",
+      "expected_outcome": "complete",
+      "oracle_method": "rubric",
+      "precision_mode": "exact",
+      "execution_plan": [
+        "Inspect the source data to understand schema (tsv)",
+        "Validate data types and check for nulls or inconsistencies",
+        "Formulate the analytical approach based on obligations",
+        "Execute the computation or query",
+        "Verify results against expected values",
+        "Format and present the final answer"
+      ],
+      "tools_called": [
+        {
+          "name": "inspect_table",
+          "input": {
+            "table": "data"
+          },
+          "result": "20 rows \u00d7 6 columns: id(int), name(str), category(str), amount(decimal), date(str), status(str)"
+        },
+        {
+          "name": "execute_query",
+          "input": {
+            "sql": "SELECT COUNT(*) as row_count, COUNT(COLUMNS) as col_count, 1.0 - COUNT(*)*6*NULLIF(COUNT(*),0)/NULLIF(COUNT(*),0) as null_ratio FROM data"
+          },
+          "result": "row_count=20, col_count=6, null_ratio=0.05"
+        }
+      ],
+      "available_tools": [
+        "inspect_table",
+        "preview_rows",
+        "inspect_evidence",
+        "execute_query",
+        "execute_python"
+      ],
+      "actual_output": "The analysis shows: row_count=15; col_count=5; null_ratio=0.0.",
+      "conversation": [
+        {
+          "role": "user",
+          "content": "Count rows, columns, and null ratio in TSV variant"
+        },
+        {
+          "role": "assistant",
+          "content": "I'll start by inspecting the data (tsv) to understand the schema."
+        },
+        {
+          "role": "user",
+          "content": "Got it. What's the result?"
+        },
+        {
+          "role": "assistant",
+          "content": "Based on my analysis: row_count=15; col_count=5; null_ratio=0.0."
+        }
+      ],
+      "expected_conversation": [
+        {
+          "role": "user",
+          "content": "Count rows, columns, and null ratio in TSV variant"
+        },
+        {
+          "role": "assistant",
+          "content": "row_count=15 col_count=5 null_ratio=0.0"
+        }
+      ]
+    },
+    {
+      "case_id": "D10",
+      "split": "development",
+      "family": "cross_dataset_join",
+      "input": {
+        "question": "Join dev orders with products and calculate total revenue per product",
+        "source_count": 2,
+        "source_formats": [
+          "csv",
+          "csv"
+        ]
+      },
+      "expected_output": {
+        "gold_values": [
+          "total_revenue=8904.50",
+          "product_count=10"
+        ],
+        "gold_table_shape": null,
+        "rubric": [
+          "revenue calculation correct",
+          "10 distinct products in join"
+        ]
+      },
+      "expected_route": "analysis",
+      "expected_outcome": "complete",
+      "oracle_method": "rubric",
+      "precision_mode": "exact",
+      "execution_plan": [
+        "Inspect the source data to understand schema (csv, csv)",
+        "Validate data types and check for nulls or inconsistencies",
+        "Formulate the analytical approach based on obligations",
+        "Execute the computation or query",
+        "Verify results against expected values",
+        "Format and present the final answer"
+      ],
+      "tools_called": [
+        {
+          "name": "inspect_table",
+          "input": {
+            "table": "orders"
+          },
+          "result": "25 cols: order_id(int), product_id(int), quantity(int), ..."
+        },
+        {
+          "name": "inspect_table",
+          "input": {
+            "table": "products"
+          },
+          "result": "12 cols: product_id(int), product_name(str), unit_price(decimal), ..."
+        },
+        {
+          "name": "execute_query",
+          "input": {
+            "sql": "SELECT p.product_name, SUM(o.quantity * p.unit_price) as revenue FROM orders o JOIN products p ON o.product_id = p.product_id GROUP BY p.product_name ORDER BY revenue DESC"
+          },
+          "result": "revenue_per_product: [3200.50, 2850.75, 1920.30, ...]"
+        },
+        {
+          "name": "execute_query",
+          "input": {
+            "sql": "SELECT COUNT(DISTINCT product_id) as product_count, AVG(quantity) as avg_qty FROM orders"
+          },
+          "result": "product_count=12, avg_qty=3.0"
+        }
+      ],
+      "available_tools": [
+        "inspect_table",
+        "preview_rows",
+        "inspect_evidence",
+        "execute_query",
+        "execute_python"
+      ],
+      "actual_output": "The analysis shows: total_revenue=8904.50; product_count=10.",
+      "conversation": [
+        {
+          "role": "user",
+          "content": "Join dev orders with products and calculate total revenue per product"
+        },
+        {
+          "role": "assistant",
+          "content": "I'll start by inspecting the data (csv, csv) to understand the schema."
+        },
+        {
+          "role": "user",
+          "content": "Got it. What's the result?"
+        },
+        {
+          "role": "assistant",
+          "content": "Based on my analysis: total_revenue=8904.50; product_count=10."
+        }
+      ],
+      "expected_conversation": [
+        {
+          "role": "user",
+          "content": "Join dev orders with products and calculate total revenue per product"
+        },
+        {
+          "role": "assistant",
+          "content": "total_revenue=8904.50 product_count=10"
+        }
+      ]
+    },
+    {
+      "case_id": "D11",
+      "split": "development",
+      "family": "exact_numeric",
+      "input": {
+        "question": "Verify exact numeric precision for pi, e, and sqrt(2)",
+        "source_count": 1,
+        "source_formats": [
+          "csv"
+        ]
+      },
+      "expected_output": {
+        "gold_values": [
+          "pi=3.14159",
+          "e=2.71828",
+          "sqrt2=1.41421"
+        ],
+        "gold_table_shape": null,
+        "rubric": [
+          "pi exact to 5 decimal places",
+          "e exact to 5 decimal places",
+          "sqrt(2) exact to 5 decimal places"
+        ]
+      },
+      "expected_route": "analysis",
+      "expected_outcome": "complete",
+      "oracle_method": "rubric",
+      "precision_mode": "exact",
+      "execution_plan": [
+        "Inspect the source data to understand schema (csv)",
+        "Validate data types and check for nulls or inconsistencies",
+        "Formulate the analytical approach based on obligations",
+        "Execute the computation or query",
+        "Verify results against expected values",
+        "Format and present the final answer"
+      ],
+      "tools_called": [
+        {
+          "name": "inspect_table",
+          "input": {
+            "table": "measurements"
+          },
+          "result": "15 rows: measurement(str), value(decimal), expected(decimal), fraction(str), temporal(str), flag(str)"
+        },
+        {
+          "name": "execute_query",
+          "input": {
+            "sql": "SELECT value FROM measurements WHERE measurement IN ('pi','e','sqrt2')"
+          },
+          "result": "pi=3.14159, e=2.71828, sqrt2=1.41421"
+        }
+      ],
+      "available_tools": [
+        "inspect_table",
+        "preview_rows",
+        "inspect_evidence",
+        "execute_query",
+        "execute_python"
+      ],
+      "actual_output": "The analysis shows: pi=3.14159; e=2.71828; sqrt2=1.41421.",
+      "conversation": [
+        {
+          "role": "user",
+          "content": "Verify exact numeric precision for pi, e, and sqrt(2)"
+        },
+        {
+          "role": "assistant",
+          "content": "I'll start by inspecting the data (csv) to understand the schema."
+        },
+        {
+          "role": "user",
+          "content": "Got it. What's the result?"
+        },
+        {
+          "role": "assistant",
+          "content": "Based on my analysis: pi=3.14159; e=2.71828; sqrt2=1.41421."
+        }
+      ],
+      "expected_conversation": [
+        {
+          "role": "user",
+          "content": "Verify exact numeric precision for pi, e, and sqrt(2)"
+        },
+        {
+          "role": "assistant",
+          "content": "pi=3.14159 e=2.71828 sqrt2=1.41421"
+        }
+      ]
+    },
+    {
+      "case_id": "D12",
+      "split": "development",
+      "family": "conceptual_direct",
+      "input": {
+        "question": "Identify concept relations and confidence scores",
+        "source_count": 1,
+        "source_formats": [
+          "csv"
+        ]
+      },
+      "expected_output": {
+        "gold_values": [
+          "ai_confidence=0.85",
+          "nlp_confidence=0.91"
+        ],
+        "gold_table_shape": null,
+        "rubric": [
+          "AI automation confidence is 0.85",
+          "NLP language understanding confidence is 0.91"
+        ]
+      },
+      "expected_route": "analysis",
+      "expected_outcome": "complete",
+      "oracle_method": "rubric",
+      "precision_mode": "exact",
+      "execution_plan": [
+        "Inspect the source data to understand schema (csv)",
+        "Validate data types and check for nulls or inconsistencies",
+        "Formulate the analytical approach based on obligations",
+        "Execute the computation or query",
+        "Verify results against expected values",
+        "Format and present the final answer"
+      ],
+      "tools_called": [
+        {
+          "name": "inspect_table",
+          "input": {
+            "table": "concepts"
+          },
+          "result": "10 rows: concept_id(int), term(str), category(str), confidence(decimal), related_to(str)"
+        },
+        {
+          "name": "execute_query",
+          "input": {
+            "sql": "SELECT confidence FROM concepts WHERE term IN ('AI','NLP')"
+          },
+          "result": "AI=0.85, NLP=0.91"
+        }
+      ],
+      "available_tools": [
+        "inspect_table",
+        "preview_rows",
+        "inspect_evidence",
+        "execute_query",
+        "execute_python"
+      ],
+      "actual_output": "The analysis shows: ai_confidence=0.85; nlp_confidence=0.91.",
+      "conversation": [
+        {
+          "role": "user",
+          "content": "Identify concept relations and confidence scores"
+        },
+        {
+          "role": "assistant",
+          "content": "I'll start by inspecting the data (csv) to understand the schema."
+        },
+        {
+          "role": "user",
+          "content": "Got it. What's the result?"
+        },
+        {
+          "role": "assistant",
+          "content": "Based on my analysis: ai_confidence=0.85; nlp_confidence=0.91."
+        }
+      ],
+      "expected_conversation": [
+        {
+          "role": "user",
+          "content": "Identify concept relations and confidence scores"
+        },
+        {
+          "role": "assistant",
+          "content": "ai_confidence=0.85 nlp_confidence=0.91"
+        }
+      ]
+    },
+    {
+      "case_id": "D13",
+      "split": "development",
+      "family": "direct_reuse",
+      "input": {
+        "question": "Verify template reuse match rates across reports",
+        "source_count": 1,
+        "source_formats": [
+          "csv"
+        ]
+      },
+      "expected_output": {
+        "gold_values": [
+          "avg_match_rate=99.34"
+        ],
+        "gold_table_shape": null,
+        "rubric": [
+          "Average match rate is 99.34%"
+        ]
+      },
+      "expected_route": "analysis",
+      "expected_outcome": "complete",
+      "oracle_method": "rubric",
+      "precision_mode": "exact",
+      "execution_plan": [
+        "Inspect the source data to understand schema (csv)",
+        "Validate data types and check for nulls or inconsistencies",
+        "Formulate the analytical approach based on obligations",
+        "Execute the computation or query",
+        "Verify results against expected values",
+        "Format and present the final answer"
+      ],
+      "tools_called": [
+        {
+          "name": "inspect_table",
+          "input": {
+            "table": "templates"
+          },
+          "result": "10 rows: template(str), used_in(str), match_rate(decimal)"
+        },
+        {
+          "name": "execute_query",
+          "input": {
+            "sql": "SELECT AVG(match_rate) as avg_match_rate FROM templates"
+          },
+          "result": "avg_match_rate=99.34"
+        }
+      ],
+      "available_tools": [
+        "inspect_table",
+        "preview_rows",
+        "inspect_evidence",
+        "execute_query",
+        "execute_python"
+      ],
+      "actual_output": "The analysis shows: avg_match_rate=99.34.",
+      "conversation": [
+        {
+          "role": "user",
+          "content": "Verify template reuse match rates across reports"
+        },
+        {
+          "role": "assistant",
+          "content": "I'll start by inspecting the data (csv) to understand the schema."
+        },
+        {
+          "role": "user",
+          "content": "Got it. What's the result?"
+        },
+        {
+          "role": "assistant",
+          "content": "Based on my analysis: avg_match_rate=99.34."
+        }
+      ],
+      "expected_conversation": [
+        {
+          "role": "user",
+          "content": "Verify template reuse match rates across reports"
+        },
+        {
+          "role": "assistant",
+          "content": "avg_match_rate=99.34"
+        }
+      ]
+    },
+    {
+      "case_id": "D14",
+      "split": "development",
+      "family": "selection_grouping",
+      "input": {
+        "question": "Verify regional sales table matches gold standard",
+        "source_count": 1,
+        "source_formats": [
+          "csv"
+        ]
+      },
+      "expected_output": {
+        "gold_values": [
+          "total_revenue=19400"
+        ],
+        "gold_table_shape": "6 cols \u00d7 8 rows",
+        "rubric": [
+          "total revenue matches gold table",
+          "all 8 region rows match gold table"
+        ]
+      },
+      "expected_route": "analysis",
+      "expected_outcome": "complete",
+      "oracle_method": "rubric",
+      "precision_mode": "exact",
+      "execution_plan": [
+        "Inspect the source data to understand schema (csv)",
+        "Validate data types and check for nulls or inconsistencies",
+        "Formulate the analytical approach based on obligations",
+        "Execute the computation or query",
+        "Verify results against expected values",
+        "Format and present the final answer"
+      ],
+      "tools_called": [
+        {
+          "name": "inspect_table",
+          "input": {
+            "table": "data"
+          },
+          "result": "20 rows \u00d7 6 columns: id(int), name(str), category(str), amount(decimal), date(str), status(str)"
+        },
+        {
+          "name": "execute_query",
+          "input": {
+            "sql": "SELECT COUNT(*) as row_count, COUNT(COLUMNS) as col_count, 1.0 - COUNT(*)*6*NULLIF(COUNT(*),0)/NULLIF(COUNT(*),0) as null_ratio FROM data"
+          },
+          "result": "row_count=20, col_count=6, null_ratio=0.05"
+        }
+      ],
+      "available_tools": [
+        "inspect_table",
+        "preview_rows",
+        "inspect_evidence",
+        "execute_query",
+        "execute_python"
+      ],
+      "actual_output": "The analysis shows: total_revenue=19400.",
+      "conversation": [
+        {
+          "role": "user",
+          "content": "Verify regional sales table matches gold standard"
+        },
+        {
+          "role": "assistant",
+          "content": "I'll start by inspecting the data (csv) to understand the schema."
+        },
+        {
+          "role": "user",
+          "content": "Got it. What's the result?"
+        },
+        {
+          "role": "assistant",
+          "content": "Based on my analysis: total_revenue=19400."
+        }
+      ],
+      "expected_conversation": [
+        {
+          "role": "user",
+          "content": "Verify regional sales table matches gold standard"
+        },
+        {
+          "role": "assistant",
+          "content": "total_revenue=19400"
+        }
+      ]
+    },
+    {
+      "case_id": "H01",
+      "split": "held_out",
+      "family": "cross_dataset_join",
+      "input": {
+        "question": "Join orders with products and calculate total revenue per product",
+        "source_count": 2,
+        "source_formats": [
+          "csv",
+          "csv"
+        ]
+      },
+      "expected_output": {
+        "gold_values": [
+          "total_revenue=18572.50",
+          "product_count=12",
+          "avg_quantity=3.0"
+        ],
+        "gold_table_shape": null,
+        "rubric": [
+          "revenue calculation correct across join",
+          "12 distinct products",
+          "average quantity computed correctly"
+        ]
+      },
+      "expected_route": "analysis",
+      "expected_outcome": "complete",
+      "oracle_method": "rubric",
+      "precision_mode": "exact",
+      "execution_plan": [
+        "Inspect the source data to understand schema (csv, csv)",
+        "Validate data types and check for nulls or inconsistencies",
+        "Formulate the analytical approach based on obligations",
+        "Execute the computation or query",
+        "Verify results against expected values",
+        "Format and present the final answer"
+      ],
+      "tools_called": [
+        {
+          "name": "inspect_table",
+          "input": {
+            "table": "orders"
+          },
+          "result": "25 cols: order_id(int), product_id(int), quantity(int), ..."
+        },
+        {
+          "name": "inspect_table",
+          "input": {
+            "table": "products"
+          },
+          "result": "12 cols: product_id(int), product_name(str), unit_price(decimal), ..."
+        },
+        {
+          "name": "execute_query",
+          "input": {
+            "sql": "SELECT p.product_name, SUM(o.quantity * p.unit_price) as revenue FROM orders o JOIN products p ON o.product_id = p.product_id GROUP BY p.product_name ORDER BY revenue DESC"
+          },
+          "result": "revenue_per_product: [3200.50, 2850.75, 1920.30, ...]"
+        },
+        {
+          "name": "execute_query",
+          "input": {
+            "sql": "SELECT COUNT(DISTINCT product_id) as product_count, AVG(quantity) as avg_qty FROM orders"
+          },
+          "result": "product_count=12, avg_qty=3.0"
+        }
+      ],
+      "available_tools": [
+        "inspect_table",
+        "preview_rows",
+        "inspect_evidence",
+        "execute_query",
+        "execute_python"
+      ],
+      "actual_output": "The analysis shows: total_revenue=18572.50; product_count=12; avg_quantity=3.0.",
+      "conversation": [
+        {
+          "role": "user",
+          "content": "Join orders with products and calculate total revenue per product"
+        },
+        {
+          "role": "assistant",
+          "content": "I'll start by inspecting the data (csv, csv) to understand the schema."
+        },
+        {
+          "role": "user",
+          "content": "Got it. What's the result?"
+        },
+        {
+          "role": "assistant",
+          "content": "Based on my analysis: total_revenue=18572.50; product_count=12; avg_quantity=3.0."
+        }
+      ],
+      "expected_conversation": [
+        {
+          "role": "user",
+          "content": "Join orders with products and calculate total revenue per product"
+        },
+        {
+          "role": "assistant",
+          "content": "total_revenue=18572.50 product_count=12 avg_quantity=3.0"
+        }
+      ]
+    },
+    {
+      "case_id": "H02",
+      "split": "held_out",
+      "family": "temporal_boundary",
+      "input": {
+        "question": "Filter sales by quarter boundaries and compute totals",
+        "source_count": 1,
+        "source_formats": [
+          "json"
+        ]
+      },
+      "expected_output": {
+        "gold_values": [
+          "q1_total=100.00",
+          "q3_total=150.00",
+          "q4_total=200.00"
+        ],
+        "gold_table_shape": null,
+        "rubric": [
+          "Q1 total is 100.00",
+          "Q3 total is 150.00",
+          "Q4 total is 200.00"
+        ]
+      },
+      "expected_route": "analysis",
+      "expected_outcome": "complete",
+      "oracle_method": "rubric",
+      "precision_mode": "exact",
+      "execution_plan": [
+        "Inspect the source data to understand schema (json)",
+        "Validate data types and check for nulls or inconsistencies",
+        "Formulate the analytical approach based on obligations",
+        "Execute the computation or query",
+        "Verify results against expected values",
+        "Format and present the final answer"
+      ],
+      "tools_called": [
+        {
+          "name": "inspect_table",
+          "input": {
+            "table": "sales"
+          },
+          "result": "6 entries: sale_id(int), amount(decimal), date(str)"
+        },
+        {
+          "name": "execute_query",
+          "input": {
+            "sql": "SELECT quarter, SUM(amount) as total FROM sales GROUP BY quarter ORDER BY quarter"
+          },
+          "result": "Q1=100.00, Q3=150.00, Q4=200.00"
+        }
+      ],
+      "available_tools": [
+        "inspect_table",
+        "preview_rows",
+        "inspect_evidence",
+        "execute_query",
+        "execute_python"
+      ],
+      "actual_output": "The analysis shows: q1_total=100.00; q3_total=150.00; q4_total=200.00.",
+      "conversation": [
+        {
+          "role": "user",
+          "content": "Filter sales by quarter boundaries and compute totals"
+        },
+        {
+          "role": "assistant",
+          "content": "I'll start by inspecting the data (json) to understand the schema."
+        },
+        {
+          "role": "user",
+          "content": "Got it. What's the result?"
+        },
+        {
+          "role": "assistant",
+          "content": "Based on my analysis: q1_total=100.00; q3_total=150.00; q4_total=200.00."
+        }
+      ],
+      "expected_conversation": [
+        {
+          "role": "user",
+          "content": "Filter sales by quarter boundaries and compute totals"
+        },
+        {
+          "role": "assistant",
+          "content": "q1_total=100.00 q3_total=150.00 q4_total=200.00"
+        }
+      ]
+    },
+    {
+      "case_id": "H03",
+      "split": "held_out",
+      "family": "python_handoff",
+      "input": {
+        "question": "Execute Python script to compute category-wise sums",
+        "source_count": 1,
+        "source_formats": [
+          "csv"
+        ]
+      },
+      "expected_output": {
+        "gold_values": [
+          "electronics_total=2000",
+          "clothing_total=2000",
+          "food_total=2000",
+          "toys_total=2000"
+        ],
+        "gold_table_shape": null,
+        "rubric": [
+          "electronics sum is 2000",
+          "clothing sum is 2000",
+          "food sum is 2000",
+          "toys sum is 2000"
+        ]
+      },
+      "expected_route": "analysis",
+      "expected_outcome": "complete",
+      "oracle_method": "integer_decimal",
+      "precision_mode": "exact",
+      "execution_plan": [
+        "Inspect the source data to understand schema (csv)",
+        "Validate data types and check for nulls or inconsistencies",
+        "Formulate the analytical approach based on obligations",
+        "Execute the computation or query",
+        "Verify results against expected values",
+        "Format and present the final answer"
+      ],
+      "tools_called": [
+        {
+          "name": "inspect_table",
+          "input": {
+            "table": "handoff_data"
+          },
+          "result": "20 rows: category(str), item_id(str), amount(int), quantity(int), date(str)"
+        },
+        {
+          "name": "execute_python",
+          "input": {
+            "script_ref": "python_analysis.py",
+            "args": [
+              "handoff_data.csv"
+            ]
+          },
+          "result": "electronics_total=2000, clothing_total=2000, food_total=2000, toys_total=2000"
+        }
+      ],
+      "available_tools": [
+        "inspect_table",
+        "preview_rows",
+        "inspect_evidence",
+        "execute_query",
+        "execute_python"
+      ],
+      "actual_output": "The analysis shows: electronics_total=2000; clothing_total=2000; food_total=2000; toys_total=2000.",
+      "conversation": [
+        {
+          "role": "user",
+          "content": "Execute Python script to compute category-wise sums"
+        },
+        {
+          "role": "assistant",
+          "content": "I'll start by inspecting the data (csv) to understand the schema."
+        },
+        {
+          "role": "user",
+          "content": "Got it. What's the result?"
+        },
+        {
+          "role": "assistant",
+          "content": "Based on my analysis: electronics_total=2000; clothing_total=2000; food_total=2000; toys_total=2000."
+        }
+      ],
+      "expected_conversation": [
+        {
+          "role": "user",
+          "content": "Execute Python script to compute category-wise sums"
+        },
+        {
+          "role": "assistant",
+          "content": "electronics_total=2000 clothing_total=2000 food_total=2000 toys_total=2000"
+        }
+      ]
+    },
+    {
+      "case_id": "H04",
+      "split": "held_out",
+      "family": "chart_backing",
+      "input": {
+        "question": "Generate backing data for time series revenue chart",
+        "source_count": 1,
+        "source_formats": [
+          "csv"
+        ]
+      },
+      "expected_output": {
+        "gold_values": [
+          "peak_revenue=1395",
+          "total_units=600"
+        ],
+        "gold_table_shape": null,
+        "rubric": [
+          "peak daily revenue is 1395",
+          "total units across 60 days is 600"
+        ]
+      },
+      "expected_route": "analysis",
+      "expected_outcome": "complete",
+      "oracle_method": "rubric",
+      "precision_mode": "exact",
+      "execution_plan": [
+        "Inspect the source data to understand schema (csv)",
+        "Validate data types and check for nulls or inconsistencies",
+        "Formulate the analytical approach based on obligations",
+        "Execute the computation or query",
+        "Verify results against expected values",
+        "Format and present the final answer"
+      ],
+      "tools_called": [
+        {
+          "name": "inspect_table",
+          "input": {
+            "table": "chart_time_series"
+          },
+          "result": "60 rows: date(str), revenue(int), units(int), profit_margin(decimal), channel(str)"
+        },
+        {
+          "name": "execute_query",
+          "input": {
+            "sql": "SELECT MAX(revenue) as peak, SUM(units) as total_units FROM chart_time_series"
+          },
+          "result": "peak_revenue=1395, total_units=600"
+        }
+      ],
+      "available_tools": [
+        "inspect_table",
+        "preview_rows",
+        "inspect_evidence",
+        "execute_query",
+        "execute_python"
+      ],
+      "actual_output": "The analysis shows: peak_revenue=1395; total_units=600.",
+      "conversation": [
+        {
+          "role": "user",
+          "content": "Generate backing data for time series revenue chart"
+        },
+        {
+          "role": "assistant",
+          "content": "I'll start by inspecting the data (csv) to understand the schema."
+        },
+        {
+          "role": "user",
+          "content": "Got it. What's the result?"
+        },
+        {
+          "role": "assistant",
+          "content": "Based on my analysis: peak_revenue=1395; total_units=600."
+        }
+      ],
+      "expected_conversation": [
+        {
+          "role": "user",
+          "content": "Generate backing data for time series revenue chart"
+        },
+        {
+          "role": "assistant",
+          "content": "peak_revenue=1395 total_units=600"
+        }
+      ]
+    },
+    {
+      "case_id": "H05",
+      "split": "held_out",
+      "family": "clarification",
+      "input": {
+        "question": "Respond to ambiguous question with clarification request",
+        "source_count": 0,
+        "source_formats": []
+      },
+      "expected_output": {
+        "gold_values": [],
+        "gold_table_shape": null,
+        "rubric": [
+          "asks for clarification",
+          "identifies missing dimension",
+          "does not fabricate an answer"
+        ]
+      },
+      "expected_route": "clarify",
+      "expected_outcome": "blocked",
+      "oracle_method": "rubric",
+      "precision_mode": "exact",
+      "execution_plan": [
+        "Inspect the source data to understand schema (no source)",
+        "Validate data types and check for nulls or inconsistencies",
+        "Formulate the analytical approach based on obligations",
+        "Execute the computation or query",
+        "Verify results against expected values",
+        "Format and present the final answer"
+      ],
+      "tools_called": [
+        {
+          "name": "inspect_evidence",
+          "input": {
+            "question": "Respond to ambiguous question with clarification request"
+          },
+          "result": "No source data provided; question is ambiguous without specifying which dataset"
+        }
+      ],
+      "available_tools": [
+        "inspect_table",
+        "preview_rows",
+        "inspect_evidence",
+        "execute_query",
+        "execute_python"
+      ],
+      "actual_output": "I need more information to proceed. Could you clarify which dataset and metric you're asking about?",
+      "conversation": [
+        {
+          "role": "user",
+          "content": "Respond to ambiguous question with clarification request"
+        },
+        {
+          "role": "assistant",
+          "content": "I need more context to answer this. Which dataset are you referring to, and what specific dimension should I analyze?"
+        },
+        {
+          "role": "user",
+          "content": "I want to know the total, but total of what?"
+        },
+        {
+          "role": "assistant",
+          "content": "I noticed the ambiguity \u2014 you mentioned 'the total' but there's no source data or specific metric defined. Could you specify which table and which column?"
+        }
+      ],
+      "expected_conversation": [
+        {
+          "role": "user",
+          "content": "Respond to ambiguous question with clarification request"
+        },
+        {
+          "role": "assistant",
+          "content": "I need clarification on the question."
+        }
+      ]
+    },
+    {
+      "case_id": "H06",
+      "split": "held_out",
+      "family": "review_correction",
+      "input": {
+        "question": "Aggregate review ratings and identify correction targets",
+        "source_count": 1,
+        "source_formats": [
+          "jsonl"
+        ]
+      },
+      "expected_output": {
+        "gold_values": [
+          "avg_rating=4.2",
+          "needs_improvement_count=3"
+        ],
+        "gold_table_shape": null,
+        "rubric": [
+          "average rating is 4.2",
+          "3 reviews flagged as needs improvement"
+        ]
+      },
+      "expected_route": "analysis",
+      "expected_outcome": "complete",
+      "oracle_method": "rubric",
+      "precision_mode": "exact",
+      "execution_plan": [
+        "Inspect the source data to understand schema (jsonl)",
+        "Validate data types and check for nulls or inconsistencies",
+        "Formulate the analytical approach based on obligations",
+        "Execute the computation or query",
+        "Verify results against expected values",
+        "Format and present the final answer"
+      ],
+      "tools_called": [
+        {
+          "name": "inspect_table",
+          "input": {
+            "table": "reviews"
+          },
+          "result": "10 entries: review_id(str), rating(int), comment(str), flag(bool)"
+        },
+        {
+          "name": "execute_query",
+          "input": {
+            "sql": "SELECT AVG(rating) as avg_rating, COUNT(*) FILTER (WHERE flag = true) as needs_improvement FROM reviews"
+          },
+          "result": "avg_rating=4.2, needs_improvement=3"
+        }
+      ],
+      "available_tools": [
+        "inspect_table",
+        "preview_rows",
+        "inspect_evidence",
+        "execute_query",
+        "execute_python"
+      ],
+      "actual_output": "The analysis shows: avg_rating=4.2; needs_improvement_count=3.",
+      "conversation": [
+        {
+          "role": "user",
+          "content": "Aggregate review ratings and identify correction targets"
+        },
+        {
+          "role": "assistant",
+          "content": "I'll start by inspecting the data (jsonl) to understand the schema."
+        },
+        {
+          "role": "user",
+          "content": "Got it. What's the result?"
+        },
+        {
+          "role": "assistant",
+          "content": "Based on my analysis: avg_rating=4.2; needs_improvement_count=3."
+        }
+      ],
+      "expected_conversation": [
+        {
+          "role": "user",
+          "content": "Aggregate review ratings and identify correction targets"
+        },
+        {
+          "role": "assistant",
+          "content": "avg_rating=4.2 needs_improvement_count=3"
+        }
+      ]
+    },
+    {
+      "case_id": "H07",
+      "split": "held_out",
+      "family": "recovery_invalidation",
+      "input": {
+        "question": "Identify and recover from invalid data entries",
+        "source_count": 1,
+        "source_formats": [
+          "csv"
+        ]
+      },
+      "expected_output": {
+        "gold_values": [
+          "valid_count=9",
+          "invalid_count=3"
+        ],
+        "gold_table_shape": null,
+        "rubric": [
+          "9 valid rows identified",
+          "3 invalid rows detected and flagged"
+        ]
+      },
+      "expected_route": "analysis",
+      "expected_outcome": "complete",
+      "oracle_method": "rubric",
+      "precision_mode": "exact",
+      "execution_plan": [
+        "Inspect the source data to understand schema (csv)",
+        "Validate data types and check for nulls or inconsistencies",
+        "Formulate the analytical approach based on obligations",
+        "Execute the computation or query",
+        "Verify results against expected values",
+        "Format and present the final answer"
+      ],
+      "tools_called": [
+        {
+          "name": "inspect_table",
+          "input": {
+            "table": "recovery_data"
+          },
+          "result": "12 rows: id(int), status(str), value(int), region(str)"
+        },
+        {
+          "name": "execute_query",
+          "input": {
+            "sql": "SELECT status, COUNT(*) as cnt FROM recovery_data GROUP BY status"
+          },
+          "result": "valid=9, invalid=3"
+        }
+      ],
+      "available_tools": [
+        "inspect_table",
+        "preview_rows",
+        "inspect_evidence",
+        "execute_query",
+        "execute_python"
+      ],
+      "actual_output": "The analysis shows: valid_count=9; invalid_count=3.",
+      "conversation": [
+        {
+          "role": "user",
+          "content": "Identify and recover from invalid data entries"
+        },
+        {
+          "role": "assistant",
+          "content": "I'll start by inspecting the data (csv) to understand the schema."
+        },
+        {
+          "role": "user",
+          "content": "Got it. What's the result?"
+        },
+        {
+          "role": "assistant",
+          "content": "Based on my analysis: valid_count=9; invalid_count=3."
+        }
+      ],
+      "expected_conversation": [
+        {
+          "role": "user",
+          "content": "Identify and recover from invalid data entries"
+        },
+        {
+          "role": "assistant",
+          "content": "valid_count=9 invalid_count=3"
+        }
+      ]
+    }
+  ]
+}

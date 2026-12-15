@@ -75,6 +75,11 @@ class RunState:
     # Runtime-built context packet for supervisor
     context: dict[str, Any] = field(default_factory=dict)
 
+    # Prepared dataset catalogs as strict contracts.catalog.TableCatalog, used by
+    # the supervisor's pure-catalog SQL route (catalog[0].table_id -> table_ids).
+    # Populated by callers that prepared datasets; empty for runs without prep.
+    catalog: list[Any] = field(default_factory=list)
+
     # Evidence registry - single source of truth for evidence in this run
     evidence: dict[str, EvidenceRegistryEntry] = field(default_factory=dict)
 

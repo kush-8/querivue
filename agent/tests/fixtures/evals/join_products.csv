@@ -1,0 +1,13 @@
+product_id,product_name,category,subcategory,unit_price,supplier,stock_qty,launch_date
+101,Product_01,Apparel,Apparel_sub1,35.5,supplier_2,57,2024-02-15
+102,Product_02,Food,Food_sub2,51.0,supplier_3,64,2024-03-15
+103,Product_03,Software,Software_sub3,66.5,supplier_4,71,2024-04-15
+104,Product_04,Hardware,Hardware_sub4,82.0,supplier_1,78,2024-05-15
+105,Product_05,Electronics,Electronics_sub5,97.5,supplier_2,85,2024-06-15
+106,Product_06,Apparel,Apparel_sub6,113.0,supplier_3,92,2024-07-15
+107,Product_07,Food,Food_sub7,128.5,supplier_4,99,2024-08-15
+108,Product_08,Software,Software_sub8,144.0,supplier_1,106,2024-09-15
+109,Product_09,Hardware,Hardware_sub9,159.5,supplier_2,113,2024-10-15
+110,Product_10,Electronics,Electronics_sub10,175.0,supplier_3,120,2024-11-15
+111,Product_11,Apparel,Apparel_sub11,190.5,supplier_4,127,2024-12-15
+112,Product_12,Food,Food_sub12,206.0,supplier_1,134,2024-01-15

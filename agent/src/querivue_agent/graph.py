@@ -78,32 +78,28 @@ async def _supervisor_node(state: RunState, context: WrapperContext) -> RunState
 
 
 async def _dispatch_node(state: RunState, context: WrapperContext) -> RunState:
-    """Dispatch queue node - convert supervisor decisions to committed tasks."""
-    # Build supervisor input to get the latest decision
-    from querivue_agent.context import build_supervisor_input
+    """Dispatch queue node - commit the supervisor's proposed tasks."""
+    from querivue_agent.dispatch import _create_task_from_proposal
 
-    supervisor_input = build_supervisor_input(
-        run_state=state,
-        pending_tasks=state.pending_tasks,
-        current_task=state.current_task,
-        environment_manifest_id=UUID("00000000-0000-0000-0000-000000000000"),
-        policy_version="1.0",
-        configuration_hash=hashlib.sha256(b"config").hexdigest(),
-        queue_revision=state.execution_status.get("queue_revision", 0),
-        analysis_started=state.execution_status.get("analysis_started", False),
-    )
-
-    # Get decision from model gateway
-    from querivue_agent.supervisor import decide
-    decision = await decide(supervisor_input, model=context.model_gateway)
-
-    # Apply decision via authority
-    if decision.type == "propose_queue":
-        state.pending_tasks = decision.pending_tasks
-        state.execution_status["queue_revision"] = state.execution_status.get("queue_revision", 0) + 1
+    if state.current_task is None and state.pending_tasks:
+        for raw in state.pending_tasks:
+            # The model-success path yields Pydantic PendingTaskProposal objects;
+            # normalize to the dict shape _create_task_from_proposal expects.
+            if not isinstance(raw, dict):
+                raw = raw.model_dump(mode="json")
+            if raw.get("kind") == "new_task":
+                task = _create_task_from_proposal(raw, state)
+                if task.get("actions"):
+                    state.current_task = task
+                    break
+            if raw.get("kind") == "existing_task":
+                state.current_task = raw
+                break
         state.execution_status["analysis_started"] = True
+    if state.current_task is None:
+        state.phase = "answer"
+    else:
         state.phase = "analysis"
-
     return state
 
 
@@ -127,6 +123,15 @@ async def _review_node(state: RunState, context: WrapperContext) -> RunState:
 
 async def _finalize_node(state: RunState, context: WrapperContext) -> RunState:
     """Finalize run."""
+    # Surface the draft from the answer specialist as the run's output
+    if state.output is None:
+        for outcome in state.outcomes.values():
+            result = outcome.result or {}
+            if result.get("type") == "draft_ready":
+                state.output = result
+                break
+    if state.output is None:
+        state.output = {}
     state.phase = "terminal"
     return state
 
@@ -137,14 +142,14 @@ def _should_continue_execution(state: RunState) -> Literal["supervisor", "execut
     if phase == "planning":
         return "supervisor"
     elif phase == "analysis":
-        if state.current_task and state.pending_tasks:
+        if state.current_task:
             return "execute"
+        elif state.pending_tasks:
+            return "dispatch"
         else:
             return "answer"
     elif phase == "answer":
-        if state.active_draft_id:
-            return "review"
-        return "finalize"
+        return "answer"
     elif phase == "review":
         return "review"
     elif phase == "finalization":
@@ -203,6 +208,7 @@ def build_graph(
         _should_continue_execution,
         {
             "supervisor": "supervisor",
+            "dispatch": "dispatch",
             "execute": "execute",
             "answer": "answer",
             "review": "review",
@@ -216,6 +222,7 @@ def build_graph(
         "dispatch",
         _should_continue_execution,
         {
+            "dispatch": "dispatch",
             "execute": "execute",
             "answer": "answer",
             "review": "review",
@@ -243,6 +250,7 @@ def build_graph(
         "answer",
         _should_continue_execution,
         {
+            "answer": "answer",
             "review": "review",
             "finalize": "finalize",
             "end": END,
@@ -255,6 +263,7 @@ def build_graph(
         _should_continue_execution,
         {
             "supervisor": "supervisor",
+            "review": "review",
             "finalize": "finalize",
             "end": END,
         }

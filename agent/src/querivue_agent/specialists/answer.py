@@ -66,11 +66,14 @@ async def draft(
         packet_hash=packet_hash,
     )
 
-    # Call model
+    # Call model (counted via a real invocation_id so the trace records it)
+    from uuid import uuid4 as _uuid4
     response = await model.complete(
+        role="answer",
         messages=[{"role": "user", "content": formatted_prompt}],
         temperature=0.0,
         max_tokens=8192,
+        invocation_id=str(_uuid4()),
     )
 
     # Parse response - expect JSON with blocks

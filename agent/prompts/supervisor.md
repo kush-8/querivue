@@ -38,7 +38,19 @@ No analytical execution tools; propose work through the approved task contract.
 
 ## Output contract
 
-Return SupervisorDecision: propose_queue or stop, with only its existing permitted queue/progress/interpretation/obligation fields. An empty queue is not a final answer.
+Return ONLY a JSON object, no prose, matching exactly one of these shapes:
+
+Propose queue:
+```json
+{"type": "propose_queue", "pending_tasks": [{"kind": "new_task", "task_key": "analysis-1", "type": "analysis", "requires": [], "actions": [{"kind": "new_action", "action_key": "action-1", "request": {"type": "sql", "objective": "...", "constraints": {"metric_definitions": {}, "filters": [], "date_windows": [], "analysis_timezone": null, "grain": null, "units": {}}, "table_ids": ["<existing table id>"], "input_evidence_ids": []}}]}]}
+```
+
+Stop:
+```json
+{"type": "stop", "reason_code": "insufficient_evidence|unresolved_ambiguity|no_progress|cannot_complete"}
+```
+
+Task types: "analysis" (sql/python actions, max 2 actions), "answer", "clarify", "direct_answer" (these last three take exactly one action of the matching request type). Reference only existing task/table/evidence IDs from the state summary. An empty queue is not a final answer.
 
 ## Failure handling
 

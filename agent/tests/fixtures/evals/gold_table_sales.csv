@@ -1,0 +1,9 @@
+region,revenue,units_sold,cost,profit,target_met
+North,1550,28,750,800,true
+South,1900,36,900,1000,true
+East,2250,44,1050,1200,false
+West,2600,52,1200,1400,true
+Central,2950,60,1350,1600,true
+NW,3300,68,1500,1800,false
+NE,3650,76,1650,2000,true
+SW,4000,84,1800,2200,true

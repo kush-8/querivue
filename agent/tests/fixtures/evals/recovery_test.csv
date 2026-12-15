@@ -1,0 +1,13 @@
+id,status,value,region
+1,valid,100,EU
+2,valid,200,APAC
+3,valid,300,NA
+4,invalid,-999,EU
+5,valid,500,APAC
+6,valid,600,NA
+7,invalid,-999,EU
+8,valid,800,APAC
+9,valid,900,NA
+10,invalid,-999,EU
+11,valid,1100,APAC
+12,valid,1200,NA

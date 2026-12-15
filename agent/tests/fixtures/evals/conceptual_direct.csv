@@ -1,0 +1,11 @@
+concept_id,term,category,confidence,related_to
+1,ai_automation,AI,automation,0.85,ml_model
+2,nlp_language,NLP,language_processing,0.91,ai_automation
+3,ml_model,ML,automation,0.78,ai_automation
+4,data_pipeline,ETL,infrastructure,0.72,ml_model
+5,feature_store,features,infrastructure,0.8,ml_model
+6,serving_api,inference,deployment,0.88,ml_model
+7,monitoring,observability,deployment,0.82,serving_api
+8,drift_detection,drift,monitoring,0.76,monitoring
+9,retraining,retrain,lifecycle,0.68,drift_detection
+10,ab_testing,experiment,deployment,0.9,serving_api

@@ -18,6 +18,84 @@ from .responses import CannotCompleteAssessment, ReviewOutcome
 from .values import CanonicalUUID, RuntimeUUID, TypedScalar, UnicodeString
 
 
+# ── trajectory-enriched golden dataset (for DeepEval) ────────────────────────────
+
+class GoldenToolCall(StrictRecord):
+    """Tool call record for trajectory validation."""
+    name: NonblankString
+    input: dict[str, Any] = Field(default_factory=dict)
+    output: str | None = None
+    result: str | None = None  # alias used in golden dataset JSON
+
+    @model_validator(mode="before")
+    @classmethod
+    def _normalize_output(cls, data: dict[str, Any]) -> dict[str, Any]:
+        if "result" in data and "output" not in data:
+            data["output"] = data.pop("result")
+        return data
+
+
+class GoldenTurn(StrictRecord):
+    """Conversation turn for trajectory validation.
+
+    Plain strings in JSON are coerced to {"role": "assistant", "content": <string>}.
+    """
+    role: Literal["user", "assistant", "system"]
+    content: str = ""
+    tools_called: list[GoldenToolCall] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _coerce_string(cls, data: Any) -> Any:
+        if isinstance(data, str):
+            data = {"role": "assistant", "content": data}
+        return data
+
+
+class GoldenTrajectoryEntry(StrictRecord):
+    """Trajectory-enriched golden dataset entry for DeepEval metrics."""
+    case_id: Annotated[str, Field(strict=True, pattern=r"^[DH](0[1-9]|1[0-9]|2[0-4])$")]
+    split: Literal["development", "held_out"]
+    family: Literal[
+        "selection_grouping", "cross_dataset_join", "exact_numeric", "temporal_boundary",
+        "empty_null", "python_handoff", "chart_backing", "conceptual_direct", "direct_reuse",
+        "clarification", "review_correction", "recovery_invalidation",
+    ]
+    input: dict[str, Any]
+    expected_output: dict[str, Any]
+    expected_route: Literal["analysis", "direct", "clarify", "withhold"]
+    expected_outcome: Literal[
+        "complete", "partial", "invalidated", "waiting", "blocked", "operational_unavailable",
+        "verification_stop", "rejected", "expired",
+    ]
+    oracle_method: Literal["integer_decimal", "fraction", "enumeration", "temporal_membership", "rubric"]
+    precision_mode: Literal["exact", "decimal_places", "tolerance"]
+
+    # Trajectory fields (required for 11/13 DeepEval metrics)
+    execution_plan: list[str] = Field(default_factory=list)
+    tools_called: list[GoldenToolCall] = Field(default_factory=list)
+    available_tools: list[str] = Field(default_factory=list)
+    actual_output: str = ""
+    conversation: list[GoldenTurn] = Field(default_factory=list)
+    expected_conversation: list[GoldenTurn] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_trajectory(self) -> "GoldenTrajectoryEntry":
+        if (self.split == "development") != self.case_id.startswith("D"):
+            raise ValueError("case ID prefix must agree with split")
+        return self
+
+
+class GoldenDataset(StrictRecord):
+    """Golden dataset container with trajectory fields."""
+    version: Literal["2.0.0"] = "2.0.0"
+    entries: list[GoldenTrajectoryEntry]
+    dataset_name: str | None = None
+    description: str | None = None
+    source_manifest: str | None = None
+    metric_coverage: dict[str, str] | None = None
+
+
 CaseID = Annotated[str, Field(strict=True, pattern=r"^[DH](0[1-9]|1[0-9]|2[0-4])$")]
 Split = Literal["development", "held_out"]
 Family = Literal[

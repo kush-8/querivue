@@ -1,0 +1,8 @@
+# build output
+dist/
+
+# run traces
+traces/
+
+# local agent state roots (CLI default .querivue, e2e test state)
+.querivue*/

@@ -1,4 +1,39 @@
 services:
+  finalization_redis:
+    profiles: [finalization]
+    image: redis:8-alpine
+    command: ["redis-server", "--save", "60", "1", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - finalization_redis_data:/data
+
+  finalization_worker:
+    profiles: [finalization]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile.finalization
+    command: [".venv/bin/celery", "-A", "config.celery:app", "worker", "--loglevel=INFO", "--concurrency=1", "-Q", "finalization"]
+    environment: &finalization_environment
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      QUERIVUE_FINALIZATION_BROKER_URL: redis://finalization_redis:6379/5
+    depends_on:
+      - postgres
+      - finalization_redis
+
+  finalization_dispatcher:
+    profiles: [finalization]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile.finalization
+    command: [".venv/bin/python", "manage.py", "dispatch_finalization", "--watch"]
+    environment: *finalization_environment
+    depends_on:
+      - postgres
+      - finalization_redis
+
   postgres:
     image: postgres:17.12-bookworm
     environment:
@@ -18,3 +53,4 @@ services:
 
 volumes:
   postgres_data:
+  finalization_redis_data:

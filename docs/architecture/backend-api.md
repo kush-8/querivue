@@ -54,6 +54,8 @@ The table defines request/response schema responsibilities by their field sets. 
 
 User text submission, entry/analytical replies and recovery primarily use the socket commands below; no second write path with separate semantics is introduced. HTTP status/snapshot/command lookup supports reconnect and developer exercise. A later transport alias must call the same command service and share identity keys.
 
+Artifact downloads currently serve explicit bindings to visible terminal publications. The local client sends the owning Chat as the canonical UUID in `X-Querivue-Chat`. The backend matches it to the publication and rechecks authorization during delivery. The origin is configured as `QUERIVUE_DOWNLOAD_ORIGIN`, which defaults to `http://127.0.0.1:8000`. Only GET is supported on this route.
+
 ## WebSocket admission and command protocol
 
 Browser WebSocket construction does not provide arbitrary custom request headers. Do not require `X-Querivue-Client` or an ordinary HTTP CSRF header on the Upgrade. Before accepting the socket, enforce explicit allowed browser Origin (scheme/host/port), Host and live Project/Chat scope; reject missing, null or foreign browser origins rather than relying on DEBUG's permissive defaults. Mint a finite-lived single-use opaque connection ticket through the CSRF-protected HTTP endpoint, bound to this Project/Chat, origin and local operator context. Store only its verification hash; keep it out of URLs, browser persistent storage, request logs and trace payloads.

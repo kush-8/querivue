@@ -184,6 +184,7 @@ class TraceRecorder:
                 "content_length": len(response_content) if response_content else 0,
                 "tool_calls_count": len(tool_calls) if tool_calls else 0,
                 "finish_reason": "stop",  # Would be from response
+                "text": (response_content or "")[:500],
             },
             duration_ms=duration_ms,
             tokens=usage,
@@ -327,18 +328,15 @@ class TraceRecorder:
             for event in self._events:
                 f.write(json.dumps(event.__dict__, separators=(",", ":")) + "\n")
 
-        # Optionally export to LangSmith (T06 policy: opt-in only)
+        # Local persistence completes before the optional hosted side effect.
         if is_langsmith_export_enabled():
             try:
                 if self._langsmith_exporter is None:
                     self._langsmith_exporter = create_langsmith_exporter()
                 if self._langsmith_exporter:
-                    import asyncio
-                    asyncio.create_task(self._langsmith_exporter.export_run(
-                        self._run_id, self._events
-                    ))
+                    self._langsmith_exporter.export_run(self._events)
             except Exception:
-                # Silently fail - observability must not break execution
+                # Hosted observability must not affect local persistence or the run.
                 pass
 
         return trace_file

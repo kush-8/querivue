@@ -3,6 +3,14 @@ name = "querivue-backend"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
+    "boto3>=1.42,<2",
     "django>=5.2,<5.3",
     "psycopg[binary]>=3,<4",
+]
+
+[project.optional-dependencies]
+worker = [
+    "celery[redis]>=5.5,<5.7",
+    "pydantic==2.14.4",
+    "rfc8785==0.1.4",
 ]

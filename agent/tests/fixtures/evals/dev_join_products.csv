@@ -1,0 +1,11 @@
+product_id,product_name,category,subcategory,unit_price,supplier,stock_qty,launch_date
+201,DevProduct_01,Beta,Beta_1,18.5,dev_supplier_2,25,2024-02-01
+202,DevProduct_02,Gamma,Gamma_2,27.0,dev_supplier_3,30,2024-03-01
+203,DevProduct_03,Alpha,Alpha_3,35.5,dev_supplier_1,35,2024-04-01
+204,DevProduct_04,Beta,Beta_4,44.0,dev_supplier_2,40,2024-05-01
+205,DevProduct_05,Gamma,Gamma_5,52.5,dev_supplier_3,45,2024-06-01
+206,DevProduct_06,Alpha,Alpha_6,61.0,dev_supplier_1,50,2024-07-01
+207,DevProduct_07,Beta,Beta_7,69.5,dev_supplier_2,55,2024-08-01
+208,DevProduct_08,Gamma,Gamma_8,78.0,dev_supplier_3,60,2024-09-01
+209,DevProduct_09,Alpha,Alpha_9,86.5,dev_supplier_1,65,2024-10-01
+210,DevProduct_10,Beta,Beta_10,95.0,dev_supplier_2,70,2024-11-01

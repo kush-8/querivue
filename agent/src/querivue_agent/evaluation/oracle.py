@@ -110,12 +110,12 @@ class IndependentOracle:
         """Extract unit for a key from oracle gold standard."""
         for gv in self.oracle_spec.gold_values:
             if gv.key == key:
-                return gv.unit or ""
+                return gv.unit
         if self.oracle_spec.gold_table:
             for col in self.oracle_spec.gold_table.columns:
                 if col.name == key:
-                    return col.unit or ""
-        return ""
+                    return col.unit
+        return None
 
     def _get_expected_value(self, key: str) -> Any:
         """Extract expected value for a key from oracle gold standard."""

@@ -1,7 +1,8 @@
 from .catalog import CatalogColumn, CatalogTable
+from .artifacts import ArtifactBinding, BlobRunProvenance, FinalizationReceipt
 from .content import ContentRecord, RecordDependency, SourceDependency
 from .datasets import Dataset, DatasetAttempt, DatasetSnapshot
-from .projects import Blob, Chat, Project, Upload
+from .projects import Blob, BlobTransfer, Chat, Project, Upload
 from .runtime import ChatVisibility, Intake, Message, Run, RunSource
 from .accounting import BudgetReservation, BudgetSettlement, ProgressApplication, RunBudgetSnapshot
 from .execution import (
@@ -11,9 +12,14 @@ from .execution import (
 from .inference import Draft, LogicalInvocation, ModelCompletion, PhysicalRequest, Review
 from .operations import CleanupIntent, DeliveryRecord
 from .publication import AcceptedReply, ClarificationWait, FinalCandidate, Publication
+from .work import WorkIntent, DeliveryAttempt
 
 __all__ = [
+    "ArtifactBinding",
+    "BlobRunProvenance",
+    "FinalizationReceipt",
     "Blob",
+    "BlobTransfer",
     "BudgetReservation",
     "BudgetSettlement",
     "CatalogColumn",
@@ -27,6 +33,7 @@ __all__ = [
     "DatasetAttempt",
     "DatasetSnapshot",
     "DeliveryRecord",
+    "DeliveryAttempt",
     "Draft",
     "ExecutionOperation",
     "ExecutionOutcome",
@@ -45,6 +52,7 @@ __all__ = [
     "Run",
     "RunSource",
     "RunBudgetSnapshot",
+    "WorkIntent",
     "SourceDependency",
     "Upload",
     "AcceptedReply",

@@ -130,6 +130,15 @@ class BudgetDenied(StrictRecord):
 BudgetDecision = Annotated[BudgetAdmitted | BudgetDenied, Field(discriminator="status")]
 
 
+class SpendCaps(StrictRecord):
+    operator: MoneyText
+    project: MoneyText
+    intake: MoneyText
+    action: MoneyText
+    run: MoneyText
+    suite: MoneyText
+
+
 class ClockReading(StrictRecord):
     utc_timestamp: TimestampText
     monotonic_milliseconds: SafeCount
