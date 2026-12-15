@@ -216,13 +216,20 @@ def _process_csv_table(
             f'SELECT COUNT(*) FROM "{table_sql_name}" WHERE "{col_name}" IS NULL'
         ).fetchone()
         null_count = null_count_result[0] if null_count_result else 0
+        # Honor the confirmed settings' sql_name (collision-resolved), matching
+        # _finalize_table; the physical name (col_name) is only used for the
+        # null-count query above. shortcut: no physical rename, upgrade if
+        # downstream queries by the catalog sql_name against this table.
+        catalog_sql_name = (
+            col_setting.sql_name if col_setting else NonblankString(col_name)
+        )
 
         column_catalogs.append(build_column_catalog(
             column_id=CanonicalUUID(str(uuid4())),
             ordinal=i,
             source_position=i,
             original_label=col_setting.original_label if col_setting else None,
-            sql_name=NonblankString(col_name),
+            sql_name=catalog_sql_name,
             duckdb_type=NonblankString(col_type),
             nullable=True,
             null_count=null_count,

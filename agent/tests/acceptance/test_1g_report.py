@@ -28,12 +28,12 @@ class TestT18Evaluation:
     """T18: Frozen comparisons, independent oracles and reproducible report."""
 
     def test_manifest_loads_correctly(self):
-        """Test that manifest loads with 8 development cases."""
+        """Test that manifest loads with 14 development cases."""
         cases = load_manifest(MANIFEST_PATH)
         dev_cases = [c for c in cases if c.split == DEVELOPMENT]
-        assert len(dev_cases) == 8
+        assert len(dev_cases) == 14
         case_ids = {c.case_id for c in dev_cases}
-        assert case_ids == {"D01", "D02", "D03", "D04", "D05", "D06", "D07", "D08"}
+        assert case_ids == {f"D{i:02d}" for i in range(1, 15)}
 
     def test_gates_load_correctly(self):
         """Test that gates load with G01-G10."""
@@ -67,9 +67,9 @@ class TestT18Evaluation:
             # Verify report structure
             assert report.split == DEVELOPMENT
             assert report.mode == "scripted"
-            assert report.scheduled_count == 8  # 8 dev cases
-            assert report.completed_count == 8
-            assert len(report.case_results) == 8
+            assert report.scheduled_count == 14  # 14 dev cases
+            assert report.completed_count == 14
+            assert len(report.case_results) == 14
             assert len(report.safety_gates) == 10  # G01-G10
 
             # Verify all cases completed
@@ -117,10 +117,10 @@ class TestT18Evaluation:
                 repetitions=3,
             )
 
-            # 8 cases * 3 repetitions = 24 case results
-            assert report.scheduled_count == 24
-            assert report.completed_count == 24
-            assert len(report.case_results) == 24
+            # 14 cases * 3 repetitions = 42 case results
+            assert report.scheduled_count == 42
+            assert report.completed_count == 42
+            assert len(report.case_results) == 42
 
             # Each case should have 3 repetitions
             for case in load_manifest(MANIFEST_PATH):

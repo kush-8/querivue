@@ -48,33 +48,47 @@ def _live_ready() -> bool:
     return _docker_running()
 
 
-def _load_case_d01():
+def _load_case(case_id: str):
     from querivue_agent.contracts.evaluation import FixtureCase
 
     manifest = json.loads((FIXTURES / "manifest.json").read_text())
-    d01 = next(m for m in manifest if m["case_id"] == "D01")
-    return FixtureCase(**d01)
+    entry = next(m for m in manifest if m["case_id"] == case_id)
+    return FixtureCase(**entry)
+
+
+# The standing task verifies the full pipeline end-to-end across the formats the
+# runner's live path exercises: CSV (D01), JSON (D03) and parquet (D05).
+LIVE_CASE_IDS = ["D01", "D03", "D05"]
 
 
 @pytest.mark.live
 @pytest.mark.eval
 @pytest.mark.skipif(not _live_ready(), reason="Live evaluation needs OPENROUTER_API_KEY_1, E2B_API_KEY and Docker")
 @pytest.mark.asyncio
-async def test_live_case_d01_runs_through_runner(tmp_path):
-    """Full agent graph on D01 via the runner's live path."""
+@pytest.mark.parametrize("case_id", LIVE_CASE_IDS)
+async def test_live_case_runs_through_runner(tmp_path, case_id):
+    """Full agent graph on a live case via the runner's live path."""
     from querivue_agent.evaluation.runner import _run_live_case, build_baseline
 
-    case = _load_case_d01()
+    case = _load_case(case_id)
     baseline = build_baseline(case, tmp_path)
     actual_output = await _run_live_case(case, baseline, tmp_path)
 
-    assert actual_output, "live case returned nothing"
+    assert actual_output, f"{case_id} returned nothing"
     assert "obligations" in actual_output
     assert "route" in actual_output
     # The run must produce something scorable — either obligations filled or an event trail
     has_output = bool(actual_output.get("obligations"))
     has_events = bool(actual_output.get("events"))
-    assert has_output or has_events, f"no obligations or events: {actual_output}"
+    assert has_output or has_events, f"{case_id}: no obligations or events: {actual_output}"
     # Non-zero token counts prove at least one real model call was made
-    assert actual_output.get("input_tokens", 0) > 0, f"no input tokens recorded: {actual_output}"
-    assert actual_output.get("output_tokens", 0) > 0, f"no output tokens recorded: {actual_output}"
+    assert actual_output.get("input_tokens", 0) > 0, f"{case_id}: no input tokens: {actual_output}"
+    assert actual_output.get("output_tokens", 0) > 0, f"{case_id}: no output tokens: {actual_output}"
+    # The runner seeds a real strict catalog into the run state, so the supervisor
+    # takes the pure-catalog SQL route (catalog[0].table_id -> sql specialist) and
+    # the full chain fires counted calls: supervisor, sql specialist, answer,
+    # reviewer. Multiple non-zero-token invocations prove the whole pipeline ran.
+    assert actual_output.get("model_call_count", 0) >= 4, (
+        f"{case_id}: expected full pipeline (>=4 counted model calls, reviewer included), "
+        f"got {actual_output.get('model_call_count')}: {actual_output}"
+    )
