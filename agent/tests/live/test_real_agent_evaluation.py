@@ -92,3 +92,22 @@ async def test_live_case_runs_through_runner(tmp_path, case_id):
         f"{case_id}: expected full pipeline (>=4 counted model calls, reviewer included), "
         f"got {actual_output.get('model_call_count')}: {actual_output}"
     )
+    # The live path now persists the trace locally and fires the optional
+    # LangSmith export (save() swallows export errors, so a bad key can't fail
+    # the run). trace_saved proves save() ran in the live path; the flag shows
+    # whether the redacted exporter is actually enabled.
+    assert actual_output.get("trace_saved") is True, (
+        f"{case_id}: trace was not persisted in the live path: "
+        f"trace_saved={actual_output.get('trace_saved')}"
+    )
+    assert "langsmith_export_enabled" in actual_output, (
+        f"{case_id}: langsmith export status not surfaced: {actual_output}"
+    )
+    # When the redacted exporter is enabled, this run must have actually posted
+    # trace events to LangSmith — a silent no-op (bad/rotated key) must fail.
+    if actual_output.get("langsmith_export_enabled"):
+        assert actual_output.get("langsmith_exported_events", 0) >= 1, (
+            f"{case_id}: LangSmith export is enabled but 0 events were posted "
+            f"(silent no-op, e.g. bad key): langsmith_exported_events="
+            f"{actual_output.get('langsmith_exported_events')}"
+        )

@@ -32,15 +32,15 @@
       },
       "expected_output": {
         "gold_values": [
-          "row_count=3",
-          "col_count=3",
-          "null_ratio=0.0"
+          "row_count=20",
+          "col_count=6",
+          "null_ratio=0.0417"
         ],
         "gold_table_shape": null,
         "rubric": [
-          "row count matches",
-          "col count matches",
-          "no nulls"
+          "row count matches 20",
+          "col count matches 6",
+          "null ratio ~0.04"
         ]
       },
       "expected_route": "analysis",
@@ -121,15 +121,15 @@
       },
       "expected_output": {
         "gold_values": [
-          "row_count=3",
-          "col_count=3",
-          "null_ratio=0.0"
+          "row_count=20",
+          "col_count=6",
+          "null_ratio=0.0417"
         ],
         "gold_table_shape": null,
         "rubric": [
-          "row count matches",
-          "col count matches",
-          "no nulls"
+          "row count matches 20",
+          "col count matches 6",
+          "null ratio ~0.04"
         ]
       },
       "expected_route": "analysis",
@@ -210,15 +210,15 @@
       },
       "expected_output": {
         "gold_values": [
-          "row_count=3",
-          "col_count=3",
-          "null_ratio=0.0"
+          "row_count=20",
+          "col_count=6",
+          "null_ratio=0.0417"
         ],
         "gold_table_shape": null,
         "rubric": [
-          "row count matches",
-          "col count matches",
-          "no nulls"
+          "row count matches 20",
+          "col count matches 6",
+          "null ratio ~0.04"
         ]
       },
       "expected_route": "analysis",
@@ -299,15 +299,15 @@
       },
       "expected_output": {
         "gold_values": [
-          "row_count=3",
-          "col_count=3",
-          "null_ratio=0.0"
+          "row_count=20",
+          "col_count=6",
+          "null_ratio=0.0417"
         ],
         "gold_table_shape": null,
         "rubric": [
-          "row count matches",
-          "col count matches",
-          "no nulls"
+          "row count matches 20",
+          "col count matches 6",
+          "null ratio ~0.04"
         ]
       },
       "expected_route": "analysis",
@@ -388,15 +388,15 @@
       },
       "expected_output": {
         "gold_values": [
-          "row_count=3",
-          "col_count=3",
-          "null_ratio=0.0"
+          "row_count=20",
+          "col_count=6",
+          "null_ratio=0.0417"
         ],
         "gold_table_shape": null,
         "rubric": [
-          "row count matches",
-          "col count matches",
-          "no nulls"
+          "row count matches 20",
+          "col count matches 6",
+          "null ratio ~0.04"
         ]
       },
       "expected_route": "analysis",
@@ -477,15 +477,15 @@
       },
       "expected_output": {
         "gold_values": [
-          "row_count=3",
-          "col_count=3",
-          "null_ratio=0.0"
+          "row_count=20",
+          "col_count=6",
+          "null_ratio=0.0417"
         ],
         "gold_table_shape": null,
         "rubric": [
-          "row count matches",
-          "col count matches",
-          "no nulls"
+          "row count matches 20",
+          "col count matches 6",
+          "null ratio ~0.04"
         ]
       },
       "expected_route": "analysis",
@@ -566,15 +566,15 @@
       },
       "expected_output": {
         "gold_values": [
-          "row_count=3",
-          "col_count=3",
-          "null_ratio=0.0"
+          "row_count=20",
+          "col_count=6",
+          "null_ratio=0.0417"
         ],
         "gold_table_shape": null,
         "rubric": [
-          "row count matches",
-          "col count matches",
-          "no nulls"
+          "row count matches 20",
+          "col count matches 6",
+          "null ratio ~0.04"
         ]
       },
       "expected_route": "analysis",

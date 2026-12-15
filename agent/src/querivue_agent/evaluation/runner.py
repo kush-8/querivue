@@ -587,7 +587,7 @@ async def _run_live_case(
     from querivue_agent.runtime.checkpoints import RedisCheckpointSaver
     from querivue_agent.runtime.redis_projection import create_redis_projection
     from querivue_agent.runtime.models import ModelGateway
-    from querivue_agent.runtime.trace import create_trace_recorder
+    from querivue_agent.runtime.trace import create_trace_recorder, is_langsmith_export_enabled
     from querivue_agent.storage.artifacts import initialize_artifact_store as create_artifact_store
     from querivue_agent.contracts.common import Scope
     from querivue_agent.contracts.budgets import BudgetSnapshot
@@ -863,6 +863,21 @@ async def _run_live_case(
             # Check for events in the final state
             events = final_state.get("events", [])
 
+            # Persist the trace locally and fire the optional LangSmith export
+            # (only when is_langsmith_export_enabled(); save() swallows export
+            # errors so a bad key can't fail the run).
+            langsmith_export_enabled = is_langsmith_export_enabled()
+            try:
+                trace_file = trace_recorder.save()
+                trace_saved = True
+            except Exception:
+                trace_file = None
+                trace_saved = False
+            # Count of trace events actually posted to LangSmith (0 when the
+            # export is off or its call failed) — lets the caller tell a real
+            # server-side post apart from a silent no-op on a bad key.
+            langsmith_exported_events = trace_recorder.langsmith_exported_events
+
             # Sum real token usage from the trace recorder's model_response events
             input_tokens_total = 0
             output_tokens_total = 0
@@ -889,6 +904,10 @@ async def _run_live_case(
                 "cost_total": cost_total,
                 "events": events if events else ["completed"],
                 "published": published,
+                "trace_saved": trace_saved,
+                "trace_file": str(trace_file) if trace_file else None,
+                "langsmith_export_enabled": langsmith_export_enabled,
+                "langsmith_exported_events": langsmith_exported_events,
             }
         finally:
             ledger.close()

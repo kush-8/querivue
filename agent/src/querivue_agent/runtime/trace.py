@@ -77,10 +77,16 @@ class TraceRecorder:
 
         # Optional LangSmith exporter (initialized lazily on save)
         self._langsmith_exporter: LangSmithExporter | None = None
+        self._langsmith_exported_events: int = 0
 
     @property
     def run_id(self) -> str:
         return self._run_id
+
+    @property
+    def langsmith_exported_events(self) -> int:
+        """Number of trace events last posted to LangSmith (0 if export off/failed)."""
+        return self._langsmith_exported_events
 
     def record_event(
         self,
@@ -334,7 +340,11 @@ class TraceRecorder:
                 if self._langsmith_exporter is None:
                     self._langsmith_exporter = create_langsmith_exporter()
                 if self._langsmith_exporter:
-                    self._langsmith_exporter.export_run(self._events)
+                    # export_run returns the number of events actually posted
+                    # (0 on any failure), so a bad key is detectable by the caller.
+                    self._langsmith_exported_events = self._langsmith_exporter.export_run(
+                        self._events
+                    )
             except Exception:
                 # Hosted observability must not affect local persistence or the run.
                 pass
