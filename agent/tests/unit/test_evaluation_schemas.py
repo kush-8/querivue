@@ -300,7 +300,8 @@ def test_evaluation_report_native_and_json_round_trip() -> None:
 @pytest.mark.parametrize("field", ["case_id", "split", "family", "manifest_version"])
 def test_fixture_rejects_invalid_frozen_vocabulary(field: str) -> None:
     payload = fixture_case()
-    payload[field] = {"case_id": "D25", "split": "held_out", "family": "other",
+    # D150 is invalid (max is 140); use D150 which is invalid
+    payload[field] = {"case_id": "D150", "split": "held_out", "family": "other",
                       "manifest_version": "v2"}[field]
     with pytest.raises(ValidationError):
         FixtureCase.model_validate(payload)

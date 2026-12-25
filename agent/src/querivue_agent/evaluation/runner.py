@@ -26,6 +26,7 @@ from querivue_agent.contracts.evaluation import (
     OracleSpecification,
     PrecisionPolicy,
     Split,
+    _money_sum,
 )
 from querivue_agent.contracts.common import SafeCount, TimestampText, NonblankString, Hash64
 from querivue_agent.contracts.values import CanonicalUUID, RuntimeUUID
@@ -101,10 +102,15 @@ def build_baseline(
     baselines = []
 
     for source in case.sources:
-        fixture_path = Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "evals" / source.filename
-        if not fixture_path.exists():
-            # Try relative to project root
-            fixture_path = Path.cwd() / "tests" / "fixtures" / "evals" / source.filename
+        # Kaggle fixtures are in tests/fixtures/kaggle/, others in tests/fixtures/evals/
+        if source.filename.startswith("kaggle/"):
+            fixture_path = Path(__file__).resolve().parents[3] / "tests" / "fixtures" / source.filename
+            if not fixture_path.exists():
+                fixture_path = Path.cwd() / "tests" / "fixtures" / source.filename
+        else:
+            fixture_path = Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "evals" / source.filename
+            if not fixture_path.exists():
+                fixture_path = Path.cwd() / "tests" / "fixtures" / "evals" / source.filename
 
         if not fixture_path.exists():
             raise FileNotFoundError(f"Fixture file not found: {source.filename}")
@@ -868,7 +874,7 @@ async def _run_live_case(
             # errors so a bad key can't fail the run).
             langsmith_export_enabled = is_langsmith_export_enabled()
             try:
-                trace_file = trace_recorder.save()
+                trace_file = trace_recorder.save(run_metadata={"case_id": case.case_id})
                 trace_saved = True
             except Exception:
                 trace_file = None
@@ -992,13 +998,12 @@ def _compute_metrics(case_results: list[CaseEvaluation], split: Split) -> list[M
 
 def _aggregate_costs(case_results: list[CaseEvaluation]) -> CostBreakdown:
     """Aggregate costs across all case results."""
-    from decimal import Decimal
 
     def sum_cost(attr: str) -> str:
         values = [getattr(c.costs, attr) for c in case_results if getattr(c.costs, attr) is not None]
         if not values:
             return "0"
-        return str(sum(Decimal(v) for v in values))
+        return str(_money_sum(values))
 
     return CostBreakdown(
         model=sum_cost("model"),

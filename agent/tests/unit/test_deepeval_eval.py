@@ -481,7 +481,7 @@ class TestGoldenDatasetTypes:
 
         fixture = Path(__file__).parent.parent / "fixtures" / "evals" / "golden_dataset.json"
         entries = load_golden_dataset(fixture)
-        assert len(entries) == 21, f"Expected 21 entries, got {len(entries)}"
+        assert len(entries) == 161, f"Expected 161 entries, got {len(entries)}"
 
         llm_count = 0
         conv_count = 0

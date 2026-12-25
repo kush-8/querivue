@@ -20,7 +20,7 @@ DEVELOPMENT = "development"
 HELD_OUT = "held_out"
 
 
-MANIFEST_PATH = Path(__file__).parent.parent / "fixtures" / "evals" / "manifest.json"
+MANIFEST_PATH = Path(__file__).parent.parent / "fixtures" / "evals" / "expanded_manifest.json"
 GATES_PATH = Path(__file__).parent.parent / "fixtures" / "evals" / "gates.json"
 
 
@@ -28,12 +28,14 @@ class TestT18Evaluation:
     """T18: Frozen comparisons, independent oracles and reproducible report."""
 
     def test_manifest_loads_correctly(self):
-        """Test that manifest loads with 14 development cases."""
+        """Test that manifest loads with 154 development cases (14 original + 140 Kaggle)."""
         cases = load_manifest(MANIFEST_PATH)
         dev_cases = [c for c in cases if c.split == DEVELOPMENT]
-        assert len(dev_cases) == 14
+        assert len(dev_cases) == 154
         case_ids = {c.case_id for c in dev_cases}
-        assert case_ids == {f"D{i:02d}" for i in range(1, 15)}
+        # D01-D14 + K01-K140 (K cases use 2 digits for 1-99, 3 digits for 100-140)
+        expected_ids = {f"D{i:02d}" for i in range(1, 15)} | {f"K{i:02d}" for i in range(1, 141)}
+        assert case_ids == expected_ids
 
     def test_gates_load_correctly(self):
         """Test that gates load with G01-G10."""
@@ -47,7 +49,11 @@ class TestT18Evaluation:
         cases = load_manifest(MANIFEST_PATH)
         for case in cases:
             for source in case.sources:
-                fixture_path = Path(__file__).parent.parent / "fixtures" / "evals" / source.filename
+                # Kaggle fixtures are in tests/fixtures/kaggle/, others in tests/fixtures/evals/
+                if source.filename.startswith("kaggle/"):
+                    fixture_path = Path(__file__).parent.parent / "fixtures" / source.filename
+                else:
+                    fixture_path = Path(__file__).parent.parent / "fixtures" / "evals" / source.filename
                 assert fixture_path.exists(), f"Missing fixture: {source.filename}"
 
     @pytest.mark.asyncio
@@ -67,9 +73,9 @@ class TestT18Evaluation:
             # Verify report structure
             assert report.split == DEVELOPMENT
             assert report.mode == "scripted"
-            assert report.scheduled_count == 14  # 14 dev cases
-            assert report.completed_count == 14
-            assert len(report.case_results) == 14
+            assert report.scheduled_count == 154  # 154 dev cases (14 original + 140 Kaggle)
+            assert report.completed_count == 154
+            assert len(report.case_results) == 154
             assert len(report.safety_gates) == 10  # G01-G10
 
             # Verify all cases completed
@@ -117,10 +123,10 @@ class TestT18Evaluation:
                 repetitions=3,
             )
 
-            # 14 cases * 3 repetitions = 42 case results
-            assert report.scheduled_count == 42
-            assert report.completed_count == 42
-            assert len(report.case_results) == 42
+            # 154 cases * 3 repetitions = 462 case results
+            assert report.scheduled_count == 462
+            assert report.completed_count == 462
+            assert len(report.case_results) == 462
 
             # Each case should have 3 repetitions
             for case in load_manifest(MANIFEST_PATH):
@@ -388,7 +394,7 @@ class TestT18Evaluation:
 
     @pytest.mark.asyncio
     async def test_held_out_split(self):
-        """Test running on held_out split (should have 0 cases initially)."""
+        """Test running on held_out split (7 cases: H01-H07)."""
         with tempfile.TemporaryDirectory() as tmpdir:
             output_dir = Path(tmpdir) / "output"
             report = await run_suite(
@@ -401,9 +407,11 @@ class TestT18Evaluation:
             )
 
             assert report.split == HELD_OUT
-            assert report.scheduled_count == 0
-            assert report.completed_count == 0
-            assert len(report.case_results) == 0
+            assert report.scheduled_count == 7
+            assert report.completed_count == 7
+            assert len(report.case_results) == 7
+            held_out_ids = {r.case_id for r in report.case_results}
+            assert held_out_ids == {f"H{i:02d}" for i in range(1, 8)}
 
     def test_baseline_building(self):
         """Test baseline building for a fixture case."""
