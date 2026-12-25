@@ -51,14 +51,24 @@ def _live_ready() -> bool:
 def _load_case(case_id: str):
     from querivue_agent.contracts.evaluation import FixtureCase
 
-    manifest = json.loads((FIXTURES / "manifest.json").read_text())
+    manifest_path = FIXTURES / "expanded_manifest.json"
+    if not manifest_path.exists():
+        manifest_path = FIXTURES / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
     entry = next(m for m in manifest if m["case_id"] == case_id)
     return FixtureCase(**entry)
 
 
-# The standing task verifies the full pipeline end-to-end across the formats the
-# runner's live path exercises: CSV (D01), JSON (D03) and parquet (D05).
-LIVE_CASE_IDS = ["D01", "D03", "D05"]
+# The standing task verifies the full pipeline end-to-end across all cases in the expanded manifest.
+# Load all case IDs from expanded_manifest.json
+def _load_all_case_ids():
+    expanded_path = FIXTURES / "expanded_manifest.json"
+    if not expanded_path.exists():
+        return ["D01", "D03", "D05"]  # fallback
+    manifest = json.loads(expanded_path.read_text())
+    return [m["case_id"] for m in manifest if m.get("split") == "development"]
+
+LIVE_CASE_IDS = _load_all_case_ids()
 
 
 @pytest.mark.live

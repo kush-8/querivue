@@ -327,7 +327,7 @@ class TraceRecorder:
             },
         )
 
-    def save(self) -> Path:
+    def save(self, run_metadata: dict[str, str] | None = None) -> Path:
         """Save trace to disk and optionally export to LangSmith."""
         trace_file = self._trace_dir / f"trace_{self._run_id}.jsonl"
         with trace_file.open("w", encoding="utf-8") as f:
@@ -343,7 +343,7 @@ class TraceRecorder:
                     # export_run returns the number of events actually posted
                     # (0 on any failure), so a bad key is detectable by the caller.
                     self._langsmith_exported_events = self._langsmith_exporter.export_run(
-                        self._events
+                        self._events, run_metadata=run_metadata
                     )
             except Exception:
                 # Hosted observability must not affect local persistence or the run.

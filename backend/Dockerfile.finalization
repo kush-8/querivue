@@ -4,8 +4,10 @@ COPY --from=ghcr.io/astral-sh/uv:0.13.6 /uv /usr/local/bin/uv
 WORKDIR /srv/backend
 COPY backend/pyproject.toml backend/uv.lock ./
 RUN uv sync --frozen --extra worker --no-dev
-COPY backend/ ./
-COPY agent/src/ /srv/agent/src/
+COPY backend/config/ ./config/
+COPY backend/storage/ ./storage/
+COPY backend/manage.py ./
+COPY agent/src/querivue_agent/ /srv/agent/src/querivue_agent/
 ENV PYTHONPATH=/srv/agent/src
 RUN useradd --system --uid 10001 finalizer && chown -R finalizer:finalizer /srv
 USER finalizer

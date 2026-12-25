@@ -30,7 +30,7 @@ class _StrictModel(BaseModel):
 
 class FileSource(_StrictModel):
     kind: Literal["file"]
-    format: Literal["csv", "tsv", "json", "jsonl", "parquet"]
+    format: Literal["csv", "tsv", "json", "jsonl", "parquet", "xlsx"]
 
 
 class SQLiteSource(_StrictModel):

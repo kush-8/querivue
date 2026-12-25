@@ -6,3 +6,13 @@ traces/
 
 # local agent state roots (CLI default .querivue, e2e test state)
 .querivue*/
+
+# downloaded Kaggle eval fixtures (regenerate via tests/fixtures/kaggle/scripts/)
+tests/fixtures/kaggle/*/
+!tests/fixtures/kaggle/scripts/
+
+# evaluation outputs and reports
+eval_output/
+prep_*/
+tests/fixtures/evals/test_manifest.json
+

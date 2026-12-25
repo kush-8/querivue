@@ -54,12 +54,16 @@ class GoldenTurn(StrictRecord):
 
 class GoldenTrajectoryEntry(StrictRecord):
     """Trajectory-enriched golden dataset entry for DeepEval metrics."""
-    case_id: Annotated[str, Field(strict=True, pattern=r"^[DH](0[1-9]|1[0-9]|2[0-4])$")]
+    case_id: Annotated[str, Field(strict=True, pattern=r"^[DHK](0[1-9]|1[0-9]|2[0-9]|[3-9][0-9]|1[0-3][0-9]|140)$")]
     split: Literal["development", "held_out"]
     family: Literal[
         "selection_grouping", "cross_dataset_join", "exact_numeric", "temporal_boundary",
         "empty_null", "python_handoff", "chart_backing", "conceptual_direct", "direct_reuse",
         "clarification", "review_correction", "recovery_invalidation",
+        "kaggle_iris", "kaggle_titanic", "kaggle_wine_quality", "kaggle_penguins",
+        "kaggle_world_happiness", "kaggle_diabetes", "kaggle_california_housing",
+        "kaggle_netflix_titles", "kaggle_student_performance", "kaggle_boston_housing",
+        "kaggle_mall_customers", "kaggle_pokemon", "kaggle_heart_disease", "kaggle_countries",
     ]
     input: dict[str, Any]
     expected_output: dict[str, Any]
@@ -81,7 +85,7 @@ class GoldenTrajectoryEntry(StrictRecord):
 
     @model_validator(mode="after")
     def validate_trajectory(self) -> "GoldenTrajectoryEntry":
-        if (self.split == "development") != self.case_id.startswith("D"):
+        if (self.split == "development") != (self.case_id.startswith("D") or self.case_id.startswith("K")):
             raise ValueError("case ID prefix must agree with split")
         return self
 
@@ -96,12 +100,16 @@ class GoldenDataset(StrictRecord):
     metric_coverage: dict[str, str] | None = None
 
 
-CaseID = Annotated[str, Field(strict=True, pattern=r"^[DH](0[1-9]|1[0-9]|2[0-4])$")]
+CaseID = Annotated[str, Field(strict=True, pattern=r"^[DHK](0[1-9]|1[0-9]|2[0-9]|[3-9][0-9]|1[0-3][0-9]|140)$")]
 Split = Literal["development", "held_out"]
 Family = Literal[
     "selection_grouping", "cross_dataset_join", "exact_numeric", "temporal_boundary",
     "empty_null", "python_handoff", "chart_backing", "conceptual_direct", "direct_reuse",
     "clarification", "review_correction", "recovery_invalidation",
+    "kaggle_iris", "kaggle_titanic", "kaggle_wine_quality", "kaggle_penguins",
+    "kaggle_world_happiness", "kaggle_diabetes", "kaggle_california_housing",
+    "kaggle_netflix_titles", "kaggle_student_performance", "kaggle_boston_housing",
+    "kaggle_mall_customers", "kaggle_pokemon", "kaggle_heart_disease", "kaggle_countries",
 ]
 GateID = Annotated[str, Field(strict=True, pattern=r"^G(0[1-9]|10)$")]
 Route = Literal["analysis", "direct", "clarify", "withhold"]
@@ -271,7 +279,7 @@ class FixtureCase(StrictRecord):
 
     @model_validator(mode="after")
     def validate_case(self) -> "FixtureCase":
-        if (self.split == "development") != self.case_id.startswith("D"):
+        if (self.split == "development") != (self.case_id.startswith("D") or self.case_id.startswith("K")):
             raise ValueError("case ID prefix must agree with split")
         _unique([item.key for item in self.obligations], "obligation keys")
         _unique([item.dataset_id for item in self.sources], "source dataset IDs")
@@ -498,9 +506,13 @@ class EvaluationReport(StrictRecord):
         _unique(keys, "case/repetition pairs")
         _unique([item.gate_id for item in self.safety_gates], "gate IDs")
         _unique(self.actual_build_manifest_ids, "build manifest IDs")
-        prefix = "D" if self.split == "development" else "H"
-        if any(not item.case_id.startswith(prefix) for item in self.case_results):
-            raise ValueError("case ID prefixes must agree with report split")
+        # Development split includes both D* and K* cases; held_out only H*
+        if self.split == "development":
+            if any(not (item.case_id.startswith("D") or item.case_id.startswith("K")) for item in self.case_results):
+                raise ValueError("development case IDs must start with D or K")
+        else:
+            if any(not item.case_id.startswith("H") for item in self.case_results):
+                raise ValueError("held_out case IDs must start with H")
         if self.scheduled_count != len(self.case_results):
             raise ValueError("scheduled_count must include every case result")
         if self.completed_count != sum(item.status == "completed" for item in self.case_results):

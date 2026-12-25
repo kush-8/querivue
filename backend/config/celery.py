@@ -9,6 +9,7 @@ from kombu import Queue
 broker_url = os.environ.get("QUERIVUE_FINALIZATION_BROKER_URL")
 if not broker_url or not broker_url.startswith(("redis://", "rediss://")):
     raise RuntimeError("QUERIVUE_FINALIZATION_BROKER_URL must be a private Redis URL")
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 
 app = Celery("querivue-finalization", broker=broker_url,
              include=["storage.finalization_tasks"])

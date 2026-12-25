@@ -205,7 +205,7 @@ class LangSmithExporter:
 
         return LangSmithEvent(event_type=event_type, metadata=metadata)
 
-    def export_run(self, events: list[Any]) -> int:
+    def export_run(self, events: list[Any], *, run_metadata: dict[str, str] | None = None) -> int:
         """Export one run synchronously; failures never escape this boundary."""
         try:
             sanitized = [item for event in events if (item := self._sanitize_event(event))]
@@ -228,6 +228,7 @@ class LangSmithExporter:
                         for event in sanitized
                     ],
                 },
+                metadata=dict(run_metadata) if run_metadata else None,
                 start_time=start_time,
                 end_time=end_time,
             )

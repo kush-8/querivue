@@ -406,6 +406,11 @@ def make_source(filename: str, source_format: str, cols: list, dataset_id: str =
     columns = []
     for i, col in enumerate(cols):
         name, col_type = col[0], col[1]
+        # Normalize type tags to match Pydantic ColumnType discriminator values
+        if col_type == "bool":
+            col_type = "boolean"
+        elif col_type == "float":
+            col_type = "float64"
         requested_type = {"tag": col_type}
         if col_type == "decimal":
             requested_type["precision"] = 10
@@ -437,6 +442,8 @@ def make_source(filename: str, source_format: str, cols: list, dataset_id: str =
     source_desc = {"kind": source_kind, "format": source_format}
     if source_format == "sqlite":
         source_desc = {"kind": "sqlite", "table_name": filename.replace(".db", "")}
+    elif source_format == "xlsx":
+        source_desc = {"kind": "worksheet", "worksheet_name": "Sheet1", "selected_range": "A:Z"}
 
     return {
         "dataset_id": dataset_id or v4_hex(),
@@ -560,12 +567,29 @@ def make_case(
     return case
 
 
+def normalize_column_types(case: dict) -> dict:
+    """Normalize column type tags to match Pydantic ColumnType discriminator values."""
+    case = json.loads(json.dumps(case))  # deep copy
+    for src in case.get("sources", []):
+        for selection in src.get("settings", {}).get("selections", []):
+            for col in selection.get("columns", []):
+                tag = col.get("requested_type", {}).get("tag")
+                if tag == "bool":
+                    col["requested_type"]["tag"] = "boolean"
+                elif tag == "float":
+                    col["requested_type"]["tag"] = "float64"
+    return case
+
+
 def build_manifest() -> list[dict]:
     """Build the full 21-case manifest (D01-D14, H01-H07)."""
     # D01-D08: load original manifest, update hashes
     original_manifest_path = FIXTURES_PATH / "manifest.json"
     with open(original_manifest_path) as f:
         original_cases = json.load(f)
+
+    # Kaggle data lives in a sibling directory
+    KAGGLE_PATH = FIXTURES_PATH.parent / "kaggle"
 
     manifest = []
     media_map = {
@@ -575,10 +599,19 @@ def build_manifest() -> list[dict]:
         "xlsx": "application/octet-stream",
     }
     for case in original_cases:
+        # Normalize column type tags in the loaded case
+        case = normalize_column_types(case)
         updated_sources = []
         for src in case.get("sources", []):
             filename = src["filename"]
+            # Check both FIXTURES_PATH and KAGGLE_PATH for the file
             filepath = FIXTURES_PATH / filename
+            if not filepath.exists():
+                # Filename already starts with "kaggle/", so strip it when joining with KAGGLE_PATH
+                if filename.startswith("kaggle/"):
+                    filepath = KAGGLE_PATH / filename[len("kaggle/"):]
+                else:
+                    filepath = KAGGLE_PATH / filename
             if filepath.exists():
                 content = filepath.read_bytes()
                 sha = compute_hash(content)
@@ -588,6 +621,14 @@ def build_manifest() -> list[dict]:
                 updated_src["source_bytes"]["size_bytes"] = len(content)
                 updated_src["source_bytes"]["sha256"] = sha
                 updated_src["upload_hash"] = sha
+                # Fix source kind for xlsx: must be worksheet, not file
+                if fmt == "xlsx":
+                    selection = updated_src["settings"]["selections"][0]
+                    selection["source"] = {
+                        "kind": "worksheet",
+                        "worksheet_name": "Sheet1",
+                        "selected_range": "A:Z"
+                    }
                 updated_sources.append(updated_src)
             else:
                 updated_sources.append(src)

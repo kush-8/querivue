@@ -1,5 +1,10 @@
 """Postgres acceptance for the trusted canonical-record finalization path."""
 
+from importlib.util import find_spec
+from unittest import skipUnless
+
+HAS_AGENT = find_spec("querivue_agent") is not None
+
 from datetime import timedelta
 from hashlib import sha256
 from uuid import uuid4
@@ -7,9 +12,10 @@ from uuid import uuid4
 from django.test import TransactionTestCase
 from django.utils import timezone
 
-from querivue_agent.codec import canonical_bytes
-from querivue_agent.contracts.budgets import BudgetSnapshot
-from querivue_agent.contracts.records import AnswerResult, DirectCandidate, OperationSucceeded
+if HAS_AGENT:
+    from querivue_agent.codec import canonical_bytes
+    from querivue_agent.contracts.budgets import BudgetSnapshot
+    from querivue_agent.contracts.records import AnswerResult, DirectCandidate, OperationSucceeded
 
 from storage.finalization_worker import finalize_prepared_run
 from storage.models import (
@@ -25,6 +31,7 @@ from storage.tests import test_runtime_schema as runtime_fixtures
 from storage.models import Dataset
 
 
+@skipUnless(HAS_AGENT, "agent codec is not installed in the ordinary backend environment")
 class FinalizationWorkerPostgresTests(TransactionTestCase):
     def setUp(self):
         fixture = runtime_fixtures.RuntimeSchemaTests()

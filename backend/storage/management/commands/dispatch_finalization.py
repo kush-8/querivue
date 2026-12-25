@@ -25,7 +25,14 @@ class Command(BaseCommand):
 
         publisher = uuid4()
         while True:
-            deliveries = claim_due_deliveries(limit=options["limit"], publisher=publisher)
+            try:
+                deliveries = claim_due_deliveries(limit=options["limit"], publisher=publisher)
+            except Exception as exc:
+                if not options["watch"]:
+                    raise CommandError("finalization claim failed") from exc
+                self.stderr.write(f"finalization claim failed: {type(exc).__name__}")
+                time.sleep(options["interval"])
+                continue
             for delivery in deliveries:
                 envelope = {"version": 1, "kind": "finalize_chart",
                             "work_id": str(delivery.work_id),
@@ -34,11 +41,14 @@ class Command(BaseCommand):
                     app.send_task(TASK_NAME, args=[envelope], queue="finalization",
                                   serializer="json", retry=False)
                 except Exception:
-                    mark_delivery_unknown(delivery_id=delivery.delivery_id,
-                        publisher=publisher, generation=delivery.publisher_generation)
-                    continue
-                mark_delivery_sent(delivery_id=delivery.delivery_id,
-                    publisher=publisher, generation=delivery.publisher_generation)
+                    marker = mark_delivery_unknown
+                else:
+                    marker = mark_delivery_sent
+                try:
+                    marker(delivery_id=delivery.delivery_id, publisher=publisher,
+                           generation=delivery.publisher_generation)
+                except Exception as exc:
+                    self.stderr.write(f"finalization receipt failed: {type(exc).__name__}")
             if not options["watch"]:
                 self.stdout.write(str(len(deliveries)))
                 return

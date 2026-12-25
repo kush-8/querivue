@@ -1,6 +1,5 @@
 """Celery message validation and handoff into durable Postgres authority."""
 
-import os
 from uuid import UUID
 
 from config.celery import app
@@ -32,4 +31,4 @@ def finalize_chart(envelope):
     work_id, delivery_id = validate_envelope(envelope)
     return process_finalization_delivery(
         work_id=work_id, delivery_id=delivery_id,
-        consumer=f"celery:{os.getpid()}")
+        consumer="web")

@@ -751,7 +751,7 @@ class TestTraceRedaction:
 
         assert trace_file.exists()
         assert "local-only detail" in trace_file.read_text(encoding="utf-8")
-        exporter.export_run.assert_called_once_with(recorder.get_events())
+        exporter.export_run.assert_called_once_with(recorder.get_events(), run_metadata=None)
 
 
 if __name__ == "__main__":

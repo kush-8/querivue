@@ -30,6 +30,8 @@ The user approved the concrete schema/ownership constraints, locking strategy, C
 
 ## Ownership and adapter boundary
 
+Operator and Project intake rates use the rolling previous 60 minutes. Operator and Project spending caps are cumulative across runs, without a daily reset; admission counts settled usage plus outstanding worst-case exposure. New submissions, retries, deletion and a new Run cannot reset those aggregate charges. The operator accounting guard serializes enclosing-scope admission before the Project guard. Numerical caps remain explicit configuration and evaluation inputs.
+
 Run-produced blobs acquire scoped provenance while staging and before the first write. The backend checks the Run lease and Blob staging fence before transfer and adoption. Publication and download both require durable provenance for the exact Project, Chat, Run and Blob. The Postgres finalizer accepts an artifact-bearing answer with a validated canonical manifest and reconciled accounting, and commits the bindings, publication, visibility, delivery and Run completion together. Its receipt binds an exact replay to the already committed result.
 
 Live verification against the configured private R2 test bucket passed for one synthetic object. The backend wrote the object, verified the read-back length and SHA-256, deleted it and confirmed its absence.

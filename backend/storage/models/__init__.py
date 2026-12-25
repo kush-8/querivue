@@ -1,4 +1,5 @@
 from .catalog import CatalogColumn, CatalogTable
+from .admission import IntakeAdmissionEvidence, OperatorGuard
 from .artifacts import ArtifactBinding, BlobRunProvenance, FinalizationReceipt
 from .content import ContentRecord, RecordDependency, SourceDependency
 from .datasets import Dataset, DatasetAttempt, DatasetSnapshot
@@ -39,10 +40,12 @@ __all__ = [
     "ExecutionOutcome",
     "FinalCandidate",
     "Intake",
+    "IntakeAdmissionEvidence",
     "Message",
     "LogicalInvocation",
     "ModelCompletion",
     "OperationIncarnation",
+    "OperatorGuard",
     "PhysicalRequest",
     "ProgressApplication",
     "Project",

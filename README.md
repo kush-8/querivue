@@ -77,6 +77,14 @@ uv run --locked --extra worker --env-file ../.env python manage.py finalize_prep
 
 The worker requires a chart-bearing result and reconciled Postgres accounting. It validates records with the shared agent codec and prints the committed publication UUID. Replaying the same prepared input returns the same UUID.
 
+For automatic delivery, start the opt-in Linux worker and dispatcher from the repository root after applying the backend migrations.
+
+```powershell
+docker compose --profile finalization up -d --build finalization_redis finalization_worker finalization_dispatcher
+```
+
+The dispatcher waits for reconciled accounting before submitting a prepared finalization intent. The worker uses the separate private Redis broker for delivery and reads durable state from Postgres. Stop those three services individually when the local worker is no longer needed.
+
 Set up and check the standalone agent package from the repository root.
 
 ```sh

@@ -207,9 +207,7 @@ def finalize_prepared_run(*, run_id: UUID, result_record_id: UUID, owner: UUID, 
         if (not _scope_matches(budget.scope, run) or budget.revision != snapshot.revision
                 or any(c.reserved or c.unknown_reserved for c in budget.counters.__dict__.values())
                 or Decimal(budget.cost.reserved) != 0
-                or Decimal(budget.cost.unknown_reserved) != 0
-                or any(Decimal(p.cost_usd) != 0 or any(p.counters.__dict__.values())
-                       for p in budget.protected_reserves)):
+                or Decimal(budget.cost.unknown_reserved) != 0):
             raise PublicationRegistrationError("budget snapshot is unresolved")
         reservations = list(BudgetReservation.objects.filter(project_id=run.project_id,
             chat_id=run.chat_id, run_id=run.id))
