@@ -212,6 +212,27 @@ class ModelAdmissionPostgresTests(TransactionTestCase):
                     operator_cap=Decimal("0.3"), project_cap=Decimal("0.3"),
                     additional_cost=Decimal("0.01"))
 
+    def test_wrong_run_canonical_spend_scope_is_rejected(self):
+        from decimal import Decimal
+        from querivue_agent.codec import canonical_bytes, decode_record
+        from querivue_agent.contracts.records import ModelReservation
+
+        admit_model_request(**self.prepared())
+        held = BudgetReservation.objects.get(run=self.run)
+        record = held.canonical_record
+        value = decode_record(bytes(record.canonical_bytes), ModelReservation).model_dump(mode="json")
+        value["scope"]["run_id"] = str(uuid4())
+        raw = canonical_bytes(value)
+        record.canonical_bytes = raw
+        record.digest = sha256(raw).digest()
+        record.save(update_fields=("canonical_bytes", "digest"))
+        with transaction.atomic():
+            lock_operator_guard()
+            with self.assertRaisesRegex(PublicationRegistrationError, "provenance differs"):
+                assert_spend_headroom(project_id=self.project.id,
+                    operator_cap=Decimal("1"), project_cap=Decimal("1"),
+                    additional_cost=Decimal("0"))
+
     def test_wrong_scope_rolls_back_without_any_physical_row(self):
         from querivue_agent.codec import canonical_bytes, decode_record
         from querivue_agent.contracts.records import ModelRequest

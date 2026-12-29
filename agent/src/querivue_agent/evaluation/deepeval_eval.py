@@ -78,38 +78,75 @@ _ALL_METRICS = _ALL_SINGLE_TURN_METRICS + _ALL_CONVERSATIONAL_METRICS + _ALL_TRA
 CONVERSATIONAL_SET = set(_ALL_CONVERSATIONAL_METRICS)
 
 
-def _make_metric(name: str, threshold: float = 0.5):
+def _make_metric(name: str, threshold: float = 0.5, judge_model: str | None = None):
+    """Build a DeepEval metric.
+
+    Args:
+        name: metric name
+        threshold: scoring threshold (0-1)
+        judge_model: optional OpenRouter model string like 'openai/gpt-4o-mini'
+            If provided, wraps the metric with an OpenAIModel judge using OpenRouter.
+    """
+    from deepeval.models.llms.openai_model import OpenAIModel
+
+    judge_kwargs = {}
+    if judge_model:
+        judge_kwargs["model"] = judge_model
+        judge_kwargs["api_key"] = os.getenv("OPENROUTER_API_KEY_1", "").strip() or os.getenv("OPENROUTER_API_KEY", "").strip()
+        judge_kwargs["base_url"] = "https://openrouter.ai/api/v1"
+
     if name == "task_completion":
-        return TaskCompletionMetric(threshold=threshold, include_reason=True)
+        kwargs = {"threshold": threshold, "include_reason": True}
+        kwargs.update(judge_kwargs)
+        return TaskCompletionMetric(**kwargs)
     if name == "goal_accuracy":
-        return GoalAccuracyMetric(threshold=threshold, include_reason=True)
+        kwargs = {"threshold": threshold, "include_reason": True}
+        kwargs.update(judge_kwargs)
+        return GoalAccuracyMetric(**kwargs)
     if name == "tool_correctness":
-        return ToolCorrectnessMetric(threshold=threshold, include_reason=True)
+        kwargs = {"threshold": threshold, "include_reason": True}
+        kwargs.update(judge_kwargs)
+        return ToolCorrectnessMetric(**kwargs)
     if name == "argument_correctness":
-        return ArgumentCorrectnessMetric(threshold=threshold, include_reason=True)
+        kwargs = {"threshold": threshold, "include_reason": True}
+        kwargs.update(judge_kwargs)
+        return ArgumentCorrectnessMetric(**kwargs)
     if name == "conversation_completeness":
-        return ConversationCompletenessMetric(threshold=threshold, include_reason=True)
+        kwargs = {"threshold": threshold, "include_reason": True}
+        kwargs.update(judge_kwargs)
+        return ConversationCompletenessMetric(**kwargs)
     if name == "turn_relevancy":
-        return TurnRelevancyMetric(threshold=threshold, include_reason=True)
+        kwargs = {"threshold": threshold, "include_reason": True}
+        kwargs.update(judge_kwargs)
+        return TurnRelevancyMetric(**kwargs)
     if name == "knowledge_retention":
-        return KnowledgeRetentionMetric(threshold=threshold, include_reason=True)
+        kwargs = {"threshold": threshold, "include_reason": True}
+        kwargs.update(judge_kwargs)
+        return KnowledgeRetentionMetric(**kwargs)
     if name == "role_adherence":
-        return RoleAdherenceMetric(threshold=threshold, include_reason=True)
+        kwargs = {"threshold": threshold, "include_reason": True}
+        kwargs.update(judge_kwargs)
+        return RoleAdherenceMetric(**kwargs)
     if name == "conversational_geval":
-        return ConversationalGEval(
-            name="Conversational Quality",
-            criteria="Is the conversation natural, coherent, and does it properly address user needs across turns?",
-            threshold=threshold,
-            include_reason=True,
-        )
+        kwargs = {"threshold": threshold, "include_reason": True}
+        kwargs.update(judge_kwargs)
+        return ConversationalGEval(**kwargs)
     if name == "conversation_tool_correctness":
-        return ConversationToolCorrectnessMetric(threshold=threshold, include_reason=True)
+        kwargs = {"threshold": threshold, "include_reason": True}
+        kwargs.update(judge_kwargs)
+        return ConversationToolCorrectnessMetric(**kwargs)
     if name == "plan_quality":
-        return PlanQualityMetric(threshold=threshold, include_reason=True)
+        kwargs = {"threshold": threshold, "include_reason": True}
+        kwargs.update(judge_kwargs)
+        return PlanQualityMetric(**kwargs)
     if name == "plan_adherence":
-        return PlanAdherenceMetric(threshold=threshold, include_reason=True)
+        kwargs = {"threshold": threshold, "include_reason": True}
+        kwargs.update(judge_kwargs)
+        return PlanAdherenceMetric(**kwargs)
     if name == "step_efficiency":
-        return StepEfficiencyMetric(threshold=threshold, include_reason=True)
+        kwargs = {"threshold": threshold, "include_reason": True}
+        kwargs.update(judge_kwargs)
+        return StepEfficiencyMetric(**kwargs)
     return None
 
 

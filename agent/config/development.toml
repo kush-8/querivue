@@ -186,11 +186,11 @@ enabled = true
 # Single OpenRouter credential pool backs all routes.
 
 # Single route — OpenRouter. Every role uses it.
-[routes.google-ai-studio]
-route_id = "google-ai-studio"
+[routes.openrouter-primary]
+route_id = "openrouter-primary"
 transport = "openrouter"
 # shortcut: free-tier model for dev; switch to a paid model for real usage
-remote_model_id = "nvidia/nemotron-3-ultra-550b-a55b:free"
+remote_model_id = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
 base_url = "https://openrouter.ai/api/v1"
 capabilities = ["chat", "tools"]
 max_context_tokens = 1048576
@@ -205,28 +205,28 @@ openrouter_disable_shared_capacity = true
 # Model configurations — all roles on the single OpenRouter route
 [models.entry]
 credential_env = "OPENROUTER_API_KEY_1"
-route_policy = { role = "entry", route_ids = ["google-ai-studio"], pinned_mode = true }
+route_policy = { role = "entry", route_ids = ["openrouter-primary"], pinned_mode = true }
 
 [models.clarification]
 credential_env = "OPENROUTER_API_KEY_1"
-route_policy = { role = "clarification", route_ids = ["google-ai-studio"], pinned_mode = true }
+route_policy = { role = "clarification", route_ids = ["openrouter-primary"], pinned_mode = true }
 
 [models.supervisor]
 credential_env = "OPENROUTER_API_KEY_1"
-route_policy = { role = "supervisor", route_ids = ["google-ai-studio"], pinned_mode = true }
+route_policy = { role = "supervisor", route_ids = ["openrouter-primary"], pinned_mode = true }
 
 [models.answer]
 credential_env = "OPENROUTER_API_KEY_1"
-route_policy = { role = "answer", route_ids = ["google-ai-studio"], pinned_mode = true }
+route_policy = { role = "answer", route_ids = ["openrouter-primary"], pinned_mode = true }
 
 [models.reviewer]
 credential_env = "OPENROUTER_API_KEY_1"
-route_policy = { role = "reviewer", route_ids = ["google-ai-studio"], pinned_mode = true }
+route_policy = { role = "reviewer", route_ids = ["openrouter-primary"], pinned_mode = true }
 
 [models.sql]
 credential_env = "OPENROUTER_API_KEY_1"
-route_policy = { role = "sql", route_ids = ["google-ai-studio"], pinned_mode = true }
+route_policy = { role = "sql", route_ids = ["openrouter-primary"], pinned_mode = true }
 
 [models.python]
 credential_env = "OPENROUTER_API_KEY_1"
-route_policy = { role = "python", route_ids = ["google-ai-studio"], pinned_mode = true }
+route_policy = { role = "python", route_ids = ["openrouter-primary"], pinned_mode = true }

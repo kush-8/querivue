@@ -43,7 +43,10 @@ def assert_spend_headroom(*, project_id: UUID, operator_cap: Decimal,
         value = _verified(row.canonical_record, ModelReservation, canonical_bytes, decode_record)
         if (row.id != UUID(value.reservation_id) or row.project_id != UUID(value.scope.project_id)
                 or row.chat_id != UUID(value.scope.chat_id)
-                or (row.run_id is None) == (value.scope.run_id is not None)):
+                or row.run_id != (UUID(value.scope.run_id) if value.scope.run_id else None)
+                or row.canonical_record.project_id != row.project_id
+                or row.canonical_record.chat_id != row.chat_id
+                or row.canonical_record.run_id != row.run_id):
             raise PublicationRegistrationError("Spend reservation provenance differs")
         settlements = list(BudgetSettlement.objects.filter(reservation=row).select_related("canonical_record"))
         if row.phase == "settled":
@@ -51,7 +54,8 @@ def assert_spend_headroom(*, project_id: UUID, operator_cap: Decimal,
                 raise PublicationRegistrationError("Spend settlement evidence unavailable")
             record = settlements[0].canonical_record
             if (record.lifecycle != record.Lifecycle.LIVE or record.canonical_bytes is None
-                    or record.run_id != row.run_id or record.project_id != row.project_id):
+                    or record.run_id != row.run_id or record.project_id != row.project_id
+                    or record.chat_id != row.chat_id):
                 raise PublicationRegistrationError("Spend settlement provenance differs")
             from hashlib import sha256
             import json

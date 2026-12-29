@@ -121,3 +121,8 @@ async def test_live_case_runs_through_runner(tmp_path, case_id):
             f"(silent no-op, e.g. bad key): langsmith_exported_events="
             f"{actual_output.get('langsmith_exported_events')}"
         )
+
+    # Always print per-case DeepEval scores (embedded by runner.py) for live monitoring
+    deepeval_scores = actual_output.get("deepeval_scores")
+    if deepeval_scores:
+        print(f"  deepeval_scores: {deepeval_scores}")

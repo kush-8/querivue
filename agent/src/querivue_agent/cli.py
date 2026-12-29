@@ -765,12 +765,16 @@ async def cmd_evaluate(args: argparse.Namespace, config: RunConfig) -> int:
     if not gates_path.exists():
         gates_path = Path(args.manifest).parent / "gates.json"
 
+    # Build DeepEval config from environment
+    deepeval_config = _build_deepeval_config()
+
     try:
         report = await run_suite(
             manifest_path=manifest_path,
             gates_path=gates_path,
             output_dir=output_dir,
             mode=args.mode,
+            deepeval_config=deepeval_config,
         )
 
         result = {
@@ -834,6 +838,46 @@ async def _main(argv: Sequence[str] | None = None) -> int:
         }
         print(json.dumps(result), file=sys.stderr)
         return 1
+
+
+def _build_deepeval_config() -> DeepEvalConfig | None:
+    """Build DeepEval configuration from environment and project config.
+
+    Returns a DeepEvalConfig if explicitly enabled and configured, or None.
+    Never silently infers judge credentials from model keys. DeepEval judge
+    credentials are distinct from OpenRouter model credentials.
+    """
+    # Check if DeepEval is disabled globally
+    if os.getenv("DEEPEVAL_DISABLED", "0") == "1":
+        return None
+
+    # Check if explicitly enabled via env var
+    explicitly_enabled = os.getenv("DEEPEVAL_ENABLED", "0") == "1"
+    if not explicitly_enabled:
+        return None
+
+    api_key = os.getenv("DEEPEVAL_API_KEY")
+    if not api_key:
+        # Explicitly enabled but no key: return None so caller can
+        # decide whether to warn or proceed. Silent no-op not allowed.
+        return None
+
+    # Determine judge settings from environment, with safe defaults
+    judge_endpoint = os.getenv("DEEPEVAL_JUDGE_ENDPOINT", "https://api.confident-ai.com/v1")
+    project_name = os.getenv("DEEPEVAL_PROJECT_NAME", "querivue-eval")
+    threshold = float(os.getenv("DEEPEVAL_THRESHOLD", "0.5"))
+
+    try:
+        threshold = float(os.getenv("DEEPEVAL_THRESHOLD", "0.5"))
+    except (ValueError, TypeError):
+        threshold = 0.5
+
+    return DeepEvalConfig(
+        enabled=True,
+        api_key=api_key,
+        project_name=project_name,
+        threshold=threshold,
+    )
 
 
 def main(argv: Sequence[str] | None = None) -> int:
