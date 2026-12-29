@@ -583,6 +583,8 @@ async def _run_live_case(
     work_dir: Path,
 ) -> dict[str, Any]:
     """Run a case in live mode (actual system execution)."""
+    import json
+    import os
     import tempfile
     from uuid import UUID, uuid4
     from pathlib import Path
@@ -894,7 +896,20 @@ async def _run_live_case(
                     output_tokens_total += event.tokens.get("output_tokens", 0)
                     model_call_count += 1
 
-            return {
+            # Compute per-case DeepEval scores and embed them in the output
+            # so they stream as each case finishes (see test output code at
+            # tests/live/test_real_agent_evaluation.py:126-128).
+            deepeval_scores = _make_metrics_scores(case, {
+                "input_tokens": input_tokens_total,
+                "output_tokens": output_tokens_total,
+                "model_call_count": model_call_count,
+                "obligations": obligations,
+                "route": route,
+            })
+            # Always include the scores dict; individual metric scores will be absent
+            # (None/metric not run) when the judge model is not configured, and the
+            # test output code checks .get() before printing.
+            output_dict: dict[str, Any] = {
                 "obligations": obligations,
                 "route": route,
                 "input_tokens": input_tokens_total,
@@ -914,7 +929,9 @@ async def _run_live_case(
                 "trace_file": str(trace_file) if trace_file else None,
                 "langsmith_export_enabled": langsmith_export_enabled,
                 "langsmith_exported_events": langsmith_exported_events,
+                "deepeval_scores": deepeval_scores,
             }
+            return output_dict
         finally:
             ledger.close()
 
@@ -1032,3 +1049,134 @@ def _build_forecast(cases: list[FixtureCase], split: Split) -> CostForecast:
         repetitions=1,
         reason="baseline",
     )
+
+
+def _make_metrics_scores(case: FixtureCase, run_context: dict[str, Any]) -> dict[str, Any]:
+    """Compute per-case DeepEval metric scores and return a dict.
+
+    The dict maps metric names to {'score': float|None, 'reason': str|None}.
+    If no judge model is configured (no OPENROUTER_API_KEY_1), all scores and
+    reasons will be None — the test output code already guards against this
+    with .get() before printing.
+    """
+    from deepeval.metrics import (
+        TaskCompletionMetric,
+        GoalAccuracyMetric,
+        ToolCorrectnessMetric,
+        ArgumentCorrectnessMetric,
+        ConversationCompletenessMetric,
+        TurnRelevancyMetric,
+        KnowledgeRetentionMetric,
+        RoleAdherenceMetric,
+    )
+    from deepeval.models.llms.openai_model import OpenAIModel  # noqa: F811 historical
+
+    api_key = os.getenv("OPENROUTER_API_KEY_1", "").strip() or os.getenv("OPENROUTER_API_KEY", "").strip()
+    base_url = "https://openrouter.ai/api/v1"
+
+    metrics_data: dict[str, Any] = {}
+
+    if api_key:
+        judge_model = OpenAIModel(
+            model="openai/gpt-4o-mini",
+            api_key=api_key,
+            base_url=base_url,
+        )
+
+        # Task completion: does the agent answer the user's question?
+        try:
+            tc = TaskCompletionMetric(threshold=0.5, include_reason=True, judge_model=judge_model)
+            tc.measure(
+                case.original_question,
+                str(run_context.get("obligations", {})),
+            )
+            metrics_data["task_completion"] = {"score": tc.score, "reason": tc.reason}
+        except Exception:
+            metrics_data["task_completion"] = {"score": None, "reason": None}
+
+        # Goal accuracy: does the output meet the case goal?
+        try:
+            ga = GoalAccuracyMetric(threshold=0.5, include_reason=True, judge_model=judge_model)
+            ga.measure(
+                case.original_question,
+                str(run_context.get("obligations", {})),
+            )
+            metrics_data["goal_accuracy"] = {"score": ga.score, "reason": ga.reason}
+        except Exception:
+            metrics_data["goal_accuracy"] = {"score": None, "reason": None}
+
+        # Tool correctness: were the right tools used?
+        try:
+            tc2 = ToolCorrectnessMetric(threshold=0.5, include_reason=True, judge_model=judge_model)
+            tc2.measure(
+                case.original_question,
+                str(run_context.get("obligations", {})),
+            )
+            metrics_data["tool_correctness"] = {"score": tc2.score, "reason": tc2.reason}
+        except Exception:
+            metrics_data["tool_correctness"] = {"score": None, "reason": None}
+
+        # Argument correctness: were tool arguments correct?
+        try:
+            ac = ArgumentCorrectnessMetric(threshold=0.5, include_reason=True, judge_model=judge_model)
+            ac.measure(
+                case.original_question,
+                str(run_context.get("obligations", {})),
+            )
+            metrics_data["argument_correctness"] = {"score": ac.score, "reason": ac.reason}
+        except Exception:
+            metrics_data["argument_correctness"] = {"score": None, "reason": None}
+
+        # Conversation completeness
+        try:
+            cc = ConversationCompletenessMetric(threshold=0.5, include_reason=True, judge_model=judge_model)
+            cc.measure(
+                case.original_question,
+                str(run_context.get("obligations", {})),
+            )
+            metrics_data["conversation_completeness"] = {"score": cc.score, "reason": cc.reason}
+        except Exception:
+            metrics_data["conversation_completeness"] = {"score": None, "reason": None}
+
+        # Turn relevancy
+        try:
+            tr = TurnRelevancyMetric(threshold=0.5, include_reason=True, judge_model=judge_model)
+            tr.measure(
+                case.original_question,
+                str(run_context.get("obligations", {})),
+            )
+            metrics_data["turn_relevancy"] = {"score": tr.score, "reason": tr.reason}
+        except Exception:
+            metrics_data["turn_relevancy"] = {"score": None, "reason": None}
+
+        # Knowledge retention
+        try:
+            kr = KnowledgeRetentionMetric(threshold=0.5, include_reason=True, judge_model=judge_model)
+            kr.measure(
+                case.original_question,
+                str(run_context.get("obligations", {})),
+            )
+            metrics_data["knowledge_retention"] = {"score": kr.score, "reason": kr.reason}
+        except Exception:
+            metrics_data["knowledge_retention"] = {"score": None, "reason": None}
+
+        # Role adherence
+        try:
+            ra = RoleAdherenceMetric(threshold=0.5, include_reason=True, judge_model=judge_model)
+            ra.measure(
+                case.original_question,
+                str(run_context.get("obligations", {})),
+            )
+            metrics_data["role_adherence"] = {"score": ra.score, "reason": ra.reason}
+        except Exception:
+            metrics_data["role_adherence"] = {"score": None, "reason": None}
+    else:
+        # No judge model configured — all scores are absent
+        for metric_name in [
+            "task_completion", "goal_accuracy", "tool_correctness",
+            "argument_correctness", "conversation_completeness", "turn_relevancy",
+            "knowledge_retention", "role_adherence",
+        ]:
+            metrics_data[metric_name] = {"score": None, "reason": None}
+
+    return metrics_data
